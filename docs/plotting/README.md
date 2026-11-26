@@ -7,7 +7,7 @@ This document describes live plotting and result visualization in `pyBEHAVIOR_v8
 Plotting provides:
 
 - Live signal display for the primary behavior signal.
-- Extra task-specific signal traces, such as Lever licks on `ai0` and tAC-family left/right licks.
+- Extra task-specific signal traces, such as the Lever camera signal on `ai0` and left/right licks in tAC, tAC pretraining, and lick-triggered DMTS.
 - Separate overlay traces for reward output, sound epoch timing, and trial state.
 - ITI shading after trial end.
 - A results window with recent trial outcomes, rates, conditions, and crossing durations.
@@ -18,7 +18,7 @@ Plotting provides:
 Plotting happens on the Tkinter main thread. Acquisition code queues drawing work:
 
 ```python
-self.plot_queue.put(("plot", (times, values)))
+self.plot_queue.put(("plot", (times, values)))  # Optional third item: signal traces.
 self.plot_queue.put(("results", None))
 self.plot_queue.put(("log", message))
 ```
@@ -30,8 +30,8 @@ self.plot_queue.put(("log", message))
 | Data | State or function |
 | --- | --- |
 | Primary behavior trace | `time_buffer`, `data_buffer` |
-| Lever lick trace | `lever_lick_buffer`, sampled from `ai0` for live plotting |
-| tAC-family lick traces | `tac_left_buffer`, `tac_right_buffer` |
+| Lever camera trace | `camera_signal_buffer`, sampled from `ai0` for live plotting |
+| Dual-lick task traces | `tac_left_buffer`, `tac_right_buffer` |
 | Trigger/reward pulses | `trigger_pulses`, `record_trigger_pulse()` |
 | Sound epoch bars | `sound_outputs`, `record_sound_output()` |
 | Trial state | `trial_state_intervals`, `get_trial_state_values()` |
@@ -74,6 +74,8 @@ Overlay traces are rendered into the second y-axis range. This keeps digital-sty
 - A fast redraw deletes only canvas items tagged `plot_dynamic`, then redraws ITI shading, trial state, trigger pulses, sound epoch bars, timer text, and signal traces.
 
 The static canvas elements are refreshed periodically and whenever plot geometry or trace labels change. This reduces canvas work during live acquisition while keeping the moving traces responsive.
+
+DMTS markers show the scheduled response window and the start of the reward period. A lick-mode match HIT can deliver a reward during the response window. The reward pulse trace shows output timing.
 
 ## ITI Shading
 
@@ -118,7 +120,7 @@ Both keep full-session lists for export and windowed lists for plotting. The liv
 
 ## `.bin` Viewer
 
-`open_bin()` lets the user choose a binary file and plot it using the acquisition rate from the neighboring `parameters.dat`. It is a viewer path, not part of live acquisition.
+`open_bin()` lets the user choose a binary file and plot it using `frec` from the neighboring `parameters.dat`, with the GUI rate as a fallback. It is a viewer path, not part of live acquisition.
 
 ## Extension Notes
 
@@ -127,30 +129,14 @@ Both keep full-session lists for export and windowed lists for plotting. The liv
 - If adding a new plot axis or trace class, update legend text and y-axis tick labels together.
 - Avoid expensive per-sample work inside `draw_plot()`; it runs repeatedly during acquisition.
 
+## Upcoming trials
 
-
-## Upcoming Go/No-Go trials
-
-Session Overview includes a bottom-left preview of the next 10 planned Go/No-Go trials, with GO at y=0 (green), NoGo at y=1 (blue), and labels T, T+1, etc. T is the next trial to start; a currently active trial has already been consumed. Previewing does not advance the sequence or draw random numbers. Sequence wrap and Max trials are respected. Blank entries display B. The preview refreshes with sequence changes and trial advancement, is visible before the first result, and is hidden for other tasks or windows shorter than 400 pixels. SmartTask or manual regeneration can change the future plan.
+Session Overview previews up to 10 planned trials for Classic Go/No-Go and DMTS when the canvas is at least 480 pixels tall. `T` is the next trial to start, followed by `T+1` and later positions. GO and Match are green at y=0. NoGo and NonMatch are blue at y=1. Blanks are marked B. The preview respects sequence wrap and Max trials and includes prepared DMTS trials and queued reminder matches. It reads the plan without advancing the sequence or drawing random numbers. SmartTask and manual regeneration can change future trials.
 
 ## Moving performance
 
-DMTS also displays the next 10 planned trials in the upcoming preview: green Match
-at y=0, blue NonMatch at y=1, and B for blanks. T is the next trial to start,
-including any pair already prepared during the ITI; subsequent positions are
-T+1 through T+9. The preview respects Max trials and queued reminder matches,
-without consuming the sequence or drawing random numbers. It uses the same
-480-pixel minimum canvas height as the Go/No-Go preview. Future adaptive changes
-can change the plan.
+The moving-rate panel uses up to 25 completed trials per type. A curve starts at the tenth completed trial of its type. Before then, the legend shows waiting (n/10). At each session trial, the other type carries its previous rate forward. Blanks and unfinished trials are excluded. DMTS uses Match and NonMatch categories, with wrong-choice Match FAs counted against Match performance. Go/No-Go SmartTask uses the same per-type moving rates.
 
-The performance panel uses the latest 25 completed trials of each type independently (all available trials until 25). GO HIT and NoGo CR are updated at each session trial; the other type carries its previous rate forward, so both curves remain continuous after their first observation. No value is drawn before a type has any data. Blank/uncompleted trials do not enter the denominators. DMTS uses match/non-match categories, with wrong-choice match FA counted against match performance. Rates and window counts are shown above the panel. Session totals remain unchanged. Go/No-Go SmartTask uses the same per-type moving rates (minimum 10, maximum 25); DMTS SmartTask retains its existing calculation.
+The Session Overview header places trial and outcome totals alongside session-wide HIT and CR percentages for Go/No-Go, DMTS, and Lever. The trial total includes completed blanks. The rates use HIT/(HIT+MISS) and CR/(CR+FA), with `--` for a missing denominator.
 
-Moving performance curves begin only at the tenth completed trial of each type; before that the legend displays waiting (n/10). The maximum window remains 25 trials per type.
-
-Recent outcomes retain the SmartTask phase recorded when each Go/No-Go trial started: pale orange columns mark NoGo emphasis and pale purple columns mark Balanced protected trials. Outcome marker colors are unchanged. Old trials without phase metadata remain unshaded.
-
-Session Overview labels header rates as Session-wide and the curve panel as Moving rates: last 25 per type (min 10). Both the recent outcomes and moving-rate panel show recorded session trial-number ticks and dashed SmartTask phase boundaries, with orange for NoGo emphasis, purple for Balanced protected, and gray for return to ordinary trials. The recent strip fits all four outcome rows in compact windows. Upcoming preview is hidden below 480 pixels tall to preserve space for the rate panel. The launch button is named Session Overview.
-
-Session Overview header now shows trial and outcome totals only; the session-wide percentage line has been removed. Moving-rate plots and SmartTask calculations are unchanged.
-
-Session-wide HIT and CR percentages are restored beside the trial count and outcome totals on the same header line, rather than on a separate line. HIT = HIT/(HIT+MISS), CR = CR/(CR+FA); missing categories show --.
+Recent Go/No-Go outcomes retain the phase recorded when each trial started. Pale orange marks NoGo emphasis and pale purple marks Balanced protected. Both the recent outcomes and moving rates show session trial numbers and dashed phase boundaries. Gray marks the return to ordinary trials.

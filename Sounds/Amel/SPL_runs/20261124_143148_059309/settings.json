@@ -1,0 +1,23 @@
+{
+  "source": "C:\\Users\\BEHAVIOR_102\\Documents\\GitHub\\pyBEHAVIOR\\Sounds\\Amel\\AllSounds_Corrected_NewSounds_70dB.mat",
+  "calibration_pa_per_v": 1.0,
+  "playback_percent": [
+    100.0
+  ],
+  "sound_ids": [
+    1,
+    2
+  ],
+  "device": "Dev1",
+  "input_rate": 75000,
+  "output_rate": 192000,
+  "measurement": "Unweighted AC RMS over AI4 > 0.5 V",
+  "repeats": 1,
+  "bandpass_enabled": true,
+  "bandpass": {
+    "order": 4,
+    "low_hz": 500.0,
+    "high_hz": 33750.0,
+    "sample_rate": 75000
+  }
+}

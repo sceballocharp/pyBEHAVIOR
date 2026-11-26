@@ -81,7 +81,7 @@ TaskType=ClassicGoNoGo
 | `SoundDuration_s` | Sound duration s | Duration of the sound stimulus. |
 | `TrialDuration_s` | Trial duration s | Saved compatibility value from the generator; computed as the longer of sound end or latest possible delayed reward end. Classic runtime scoring uses `ResponseWindow_s` from trial start. |
 | `ResponseWindow_s` | Response window s | Classic Go/No-Go scoring window. It starts at trial start, not after the sound. |
-| `RewardDelay_s` | Reward delay s | For classic GO HITs, delay from the moment the HIT criterion is reached to the reward pulse. DMTS uses it as the delay from response-window end to reward delivery. |
+| `RewardDelay_s` | Reward delay s | For classic GO HITs, delay from the moment the HIT criterion is reached to the reward pulse. For DMTS, it sets the delay from response-window end to the start of the reward period. Lick-mode Match HITs trigger a reward attempt immediately at criterion. |
 
 ### Outcome
 
@@ -165,9 +165,9 @@ Saved with:
 TaskType=DMTS
 ```
 
-DMTS means delayed match to sample. Trial type `1` is match (same sample/test sound ID); `2` is non-match (different IDs). `DMTSRandomMatchTrials` chooses IDs from `DMTSSoundIds`; otherwise the fixed sound fields are used. In Lick mode, the first side reaching `Minlickcount` on a match trial locks the outcome: left HIT, right FA; neither side gives MISS. Simultaneous qualifying crossings favor left. On non-match trials, left licks below `Minlickcount` give CR; reaching criterion gives FA. Right licks are recorded but do not affect non-match scoring. Match HIT rewards left; non-match CR rewards right at response-window end plus `RewardDelay_s`. FA trials continue to normal end, then add punishment timeout to the ITI. IRFork mode retains its existing scoring and fork-hold requirement.
+DMTS means delayed match to sample. Trial type `1` is match (same sample/test sound ID); `2` is non-match (different IDs). `DMTSRandomMatchTrials` chooses IDs from `DMTSSoundIds`; otherwise the fixed sound fields are used. In Lick mode, the first side reaching `Minlickcount` on a match trial locks the outcome: left HIT, right FA; neither side gives MISS. Simultaneous qualifying crossings favor left. On non-match trials, left licks below `Minlickcount` give CR; reaching criterion gives FA. Right licks are recorded but do not affect non-match scoring. A Match HIT triggers a left reward attempt immediately when the left side reaches criterion first, and the response window stays open for its full duration. A NonMatch CR triggers a right reward attempt at response-window end plus `RewardDelay_s`. Both use the configured reward probability and require reward output to be enabled. FA trials continue to normal end, then add punishment timeout to the ITI. IRFork mode retains its existing scoring and fork-hold requirement.
 
-DMTS in Lick mode starts trials automatically after the previous trial ends and its ITI plus any false-alarm timeout have elapsed. The first trial starts on the first acquired sample. No lick or below-threshold reset is required to start a trial; licks count only during the response window after the test sound. IRFork mode still requires a below-threshold reset after the ITI followed by a new upward crossing.
+With **NoLick period** off (the default), DMTS in Lick mode starts trials automatically after the previous trial ends and its ITI plus any false-alarm timeout have elapsed. The first trial starts on the first acquired sample. No lick or below-threshold reset is required to start a trial; licks count only during the response window after the test sound. With **NoLick period** on, both lick inputs must remain quiet for one second after the ITI and any timeout. The first trial also requires a quiet second. IRFork mode requires its usual reset and rising crossing.
 
 ### Task
 
@@ -177,7 +177,7 @@ DMTS in Lick mode starts trials automatically after the previous trial ends and 
 | `MaxTrials` | Max trials | Maximum number of accepted trials. |
 | `GoWeight` | Match weight | Relative probability for DMTS trial type `1`, match. |
 | `NoGoWeight` | Non-match weight | Relative probability for DMTS trial type `2`, non-match. |
-| `BlankWeight` | Blank weight (silent) | Relative probability for DMTS trial type `0`. Default `0`, including older protocols. No sample/test sounds, reward, or punishment; normal timing and lick recording remain. |
+| `BlankWeight` | Blank weight (silent) | Relative probability for DMTS trial type `0`. Default `0`, including older protocols. Normal timing and lick recording continue with silent stimuli and no reward. The optional blank lick timeout can extend the ITI. |
 | `GoSoundId` | Match trial type | Fixed runtime value `1` for match trials. |
 | `NoGoSoundId` | Non-match trial type | Fixed runtime value `2` for non-match trials. |
 | `SampleSoundId` | Sample sound ID | First/sample sound stimulus. |
@@ -197,7 +197,7 @@ DMTS in Lick mode starts trials automatically after the previous trial ends and 
 | `SoundDuration_s` | Sound duration s | Duration of each sound stimulus. |
 | `Delay_s` | Delay s | Delay between the end of sample sound and start of test sound. |
 | `ResponseWindow_s` | Response window s | Window after the test sound during which behavior is scored. |
-| `RewardDelay_s` | Reward delay s | Delay from response-window end to reward delivery. |
+| `RewardDelay_s` | Reward delay s | Delay from response-window end to the start of the reward period, when lick-mode NonMatch CR, IRFork HIT, and eligible Pavlov rewards are attempted. Lick-mode Match HIT reward attempts occur immediately at criterion while the response window continues. |
 | `DMTSForkGrace_s` | Fork grace s | IRFork-only grace/debounce duration. The fork signal must remain below threshold for this long before the trial stops as a MISS. |
 
 ### Outcome

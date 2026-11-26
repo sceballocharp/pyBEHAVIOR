@@ -96,6 +96,10 @@ The protocol generator uses behavior-specific UI keys such as `LeverRewardGo`, `
 
 `LeverReqRelWindow` defaults to `0`, including when absent on import. It is saved in session parameters, Parameters.csv, and NWB parameter metadata, and mirrored as `lever_req_rel_window` in TrialLog.csv. If both release flags are enabled on import, window-only wins with a message.
 
+## Lever sound sequence
+
+`StartSeq` and `EndSeq` are positive, inclusive GO sound IDs with `StartSeq <= EndSeq`. On import, legacy `GoSoundId` supplies a missing `StartSeq`, which otherwise defaults to 1. A missing `EndSeq` defaults to 6. Test trials use `LeverTestSoundId`. The endpoints are saved as `StartSeq` and `EndSeq` in session parameters and NWB metadata and as `lever_start_seq` and `lever_end_seq` in `Parameters.csv`.
+
 ## DMTS sound/light selection in v8
 
 In **Closed Loop Sequence**, **Sound / Light probabilities** takes two space-separated probabilities, in that order. Each must be finite and between 0 and 1, and their sum must be 1 (decimal tolerance 1e-9). Default: `1 0`. Use `0.5 0.5` for equal probability or `0 1` for lights only. Invalid inputs block sequence regeneration and session startup.
@@ -108,17 +112,13 @@ A positive light probability requires DMTS patterns configured in Braincodec and
 
 During acquisition, incomplete or invalid edits to Sound / Light probabilities keep the last valid pair active. A new valid pair is used at the next trial preparation; a trial already prepared keeps its selected modality. Session startup still requires valid probabilities.
 
-**NonMatch FA noise (110)** enables three back-to-back repetitions of the white-noise cue when a DMTS non-match trial is scored FA at the reward decision time. It uses sound ID 110 in the selected sound bank (select `Sounds/DMTS/AllSounds_from_wav.mat`) at 1.25 times the current Sound level (25% higher waveform amplitude). Sample/test sound levels are unchanged. Default: off. Existing timeout punishment remains active. It applies to sound and light non-match trials; light sample/test sound IDs remain zero and the extra cue is logged separately as `punishment_sound_id` and in the recorded sound outputs. The sound bank is required even for light-only sessions when this option is on. Protocol key: `DMTSNonMatchFANoise`.
-
-The FA noise waveform is repeated three times in one contiguous playback (1.5 seconds for the 0.5-second sound 110). `punishment_sound_repeats` records 3 for played punishments; ordinary sample/test sounds play once.
-
 ## Protocol authority during import
 
 Import applies the complete supported protocol in one batch, suspending entry validation write-back and GO/NoGo synchronization until the batch is complete. Explicit GO/NoGo sound IDs and weights take precedence over old GUI drafts and defaults; invalid IDs/weights are rejected instead of silently replaced. The sound-ID fields, sequence and inline-validation state are synchronized after import. Defaults remain available for fields absent from legacy protocols. Subsequent intentional GUI edits or enabled SmartTask may still change session settings.
 
-## Standalone DMTS false-alarm noise
+## Standalone punishment noise
 
-**NonMatch FA noise** now uses **FA noise file**, a separate mono WAV with Browse and Test buttons. The default `Sounds/Punishment/white_noise.wav` was exported losslessly from the original DMTS sound 110 at 192 kHz (0.5 s), preserving waveform amplitude. It has no dependency on the selected task MAT sound bank. Three contiguous repetitions play at 1.25 times the current Sound level when a non-match trial is scored FA. Existing timeout punishment is unchanged.
+**NonMatch FA noise** enables the cue for a DMTS non-match FA, including light trials. **No release noise** enables the same cue for a Lever GO cutoff MISS without release. Both use a separate mono WAV with Browse and Test buttons and share the legacy enable key `DMTSNonMatchFANoise` (default off). The default `Sounds/Punishment/white_noise.wav` was exported losslessly from the original DMTS sound 110 at 192 kHz (0.5 s), preserving waveform amplitude. It has no dependency on the selected task MAT sound bank. The worker plays three contiguous repetitions at the configured relative gain. The regular ITI and any outcome timeout still apply.
 
 The WAV is loaded separately at session start and cached; changing its selected path reloads that file on the next playback. Test plays the same punishment while acquisition is stopped. Light-only sessions with noise enabled no longer need a task sound bank for punishment. Missing, empty, stereo or non-finite WAV files are rejected. PCM WAV samples are converted to floating point; floating-point WAV amplitudes are preserved.
 

@@ -50,8 +50,8 @@ Classic trial creation uses `start_classic_trial()`.
 
 For `TriggerTypeDropDown=IRFork`:
 
-- Trial starts on an upward threshold crossing.
-- After a trial and ITI, the signal must be seen below threshold before the next upward crossing can start a new trial.
+- A rising crossing starts a trial once the ITI and any timeout have elapsed and the signal has stayed continuously below threshold for at least 1 second immediately before the crossing.
+- Every high sample resets the quiet timer, including crossings during ITI or timeout. Low time during ITI counts. At session start, the quiet period begins at the first observed low sample.
 
 For `TriggerTypeDropDown=Lick`:
 
@@ -123,7 +123,7 @@ Main functions:
 - `check_lever_trigger_sample(sample_time_s, value, threshold)`
 - `start_active_lever_trial(trigger_time_s, iti_s)`
 - `evaluate_active_lever_trial(sample_time_s)`
-- `finish_active_lever_trial(trial_end_s, success, hold_end_s=None)`
+- `finish_active_lever_trial(trial_end_s, success, hold_end_s=None, no_release=False)`
 - `is_lever_release_success(release_time_s)`
 
 ### Trial Start
@@ -188,15 +188,15 @@ The new flag defaults to 0. Both release flags off selects simple hold. GUI cont
 
 `play_next_lever_sound()` advances through consecutive sound IDs during a hold, with a gap between clips. GO trials use the inclusive range from `StartSeq` to `EndSeq` (defaults 1 through 6). When the final clip ends, a trial still waiting for release closes as a MISS. A release that began by the cutoff can finish debouncing and then be scored normally. A hold-only HIT already scored is preserved.
 
-Test/Probe trials start at their separate Test sound ID. The GO cutoff is tied to sound playback and applies to GO trials with playback enabled.
+Test/Probe trials start at their separate Test sound ID. The GO cutoff applies with sound playback enabled. If a GO clip is unavailable, the runtime logs it and ends the trial. On a cutoff MISS with no release in progress, **No release noise** queues the shared [punishment WAV](../parameters/README.md#standalone-punishment-noise) when enabled.
 
 ## DMTS
 
 DMTS sequences support three relative weights: `GoWeight` for match (code `1`), `NoGoWeight` for non-match (code `2`), and `BlankWeight` for blank (code `0`). The protocol generator exposes all three by name. The runtime sequence uses values `1 2 0` and weights in match/non-match/blank order. Old protocols default to `BlankWeight=0`.
 
-Blank trials play neither sample nor test sound (`sample_sound_id=0`, `test_sound_id=0`) while retaining the normal sample/delay/test/response/reward-period timing and ITI. Left and right licks are recorded independently during the response window, but do not select a choice or trigger reward or punishment. Completed blanks use `TrialType=0 DMTS-blank`, `ResultType=BLANK`, and all HIT/MISS/CR/FA flags are zero. IRFork blanks also retain their full timeline without aborting on fork release. NWB exports retain blank trials with type code `0`, no scored HMCF outcome, and the trial start as their anchor.
+Blank trials play neither sample nor test sound (`sample_sound_id=0`, `test_sound_id=0`) while retaining the normal sample/delay/test/response/reward-period timing and ITI. Left and right licks are recorded independently during the response window, and never select a choice or trigger reward. With `DMTSBlankLickTimeout=1`, any recorded response-window lick adds `PunishNoGoFA` to the ITI while the outcome stays BLANK. Completed blanks use `TrialType=0 DMTS-blank`, `ResultType=BLANK`, and all HIT/MISS/CR/FA flags are zero. IRFork blanks also retain their full timeline without aborting on fork release. NWB exports retain blank trials with type code `0`, no scored HMCF outcome, and the trial start as their anchor.
 
-In Lick mode, the first trial starts on the first acquired sample, and subsequent trials start automatically after trial end plus the configured ITI and any false-alarm timeout. Licks during the ITI do not restart the wait. Trial initiation requires neither a lick nor a below-threshold reset. Only upward crossings within the post-test response window count toward the response. IRFork mode retains its reset-and-crossing start rule. `MaxTrials` limits both modes.
+With **NoLick period** off (the default), lick-mode DMTS starts on the first eligible sample at session start and starts subsequent trials after the ITI and any timeout. When the option is on, both lick inputs must stay quiet for one second after the ITI and timeout. The first trial also requires a quiet second. A high signal on either input resets the quiet timer. IRFork mode also requires its usual reset and rising crossing. Only upward lick crossings in the post-test response window count toward the response.
 
 Task identifier:
 
@@ -236,7 +236,7 @@ DMTS can use either:
 - IRFork time-above-threshold percentage.
 - Independent left/right lick counts: `TACLeftChannel`/`TACRightChannel` default to `ai0`/`ai1`, with separate `TACLeftThreshold`/`TACRightThreshold` voltages. Counts are never combined. On match trials, the first side to reach `Minlickcount` locks the outcome: left HIT, right FA; neither side reaching criterion gives MISS. Same-sample ties favor left. On non-match trials, left counts below `Minlickcount` throughout the response window give CR; reaching criterion gives FA. Right licks are recorded but do not affect non-match scoring. Upward crossings before the response window do not count, including signals held high into that window.
 
-The response window starts after the test sound. For IRFork DMTS, if the fork event ends before the test sound, the trial stops as MISS after `DMTSForkGrace_s`.
+The response window starts after the test stimulus. For IRFork DMTS, a below-threshold spell lasting `DMTSForkGrace_s` aborts an unscored match as MISS. For a non-match, the spell must begin before the test starts to cause an abort.
 
 ### DMTS Outcomes
 
@@ -249,9 +249,11 @@ At the reward-period decision, **IRFork mode** retains these outcomes:
 | sample != test | no | CR |
 | sample != test | yes | FA |
 
-In IRFork mode, only HIT sends reward through `maybe_send_go_reward()`. FA can add the no-go timeout.
+In IRFork mode, a HIT triggers a response-contingent reward attempt when the reward period starts. A non-match FA can add the no-go timeout.
 
-In **Lick mode**, match HIT rewards left (`port2/line6`); non-match CR rewards right (`port2/line7`) without requiring any right licks. Both rewards use the configured reward probability and enabled output, at response-window end plus `RewardDelay_s`. A match trial with a right-first FA still runs to its normal end, as does a non-match left-lick FA. Both FAs add `PunishNoGoFA` to the ITI after normal trial end. Later licks cannot override the first qualifying side on a match trial, but right licks never prevent a subsequent left FA on a non-match trial.
+In **Lick mode**, a Match HIT triggers a left reward attempt (`port2/line6`) as soon as the left lick count reaches `Minlickcount` first. The response window stays open for its full duration, and the trial follows its normal end timing. A NonMatch CR triggers a right reward attempt (`port2/line7`) at response-window end plus `RewardDelay_s`, without requiring any right licks. Both rewards use the configured reward probability and require reward output to be enabled. A match trial with a right-first FA still runs to its normal end, as does a non-match left-lick FA. Both FAs add `PunishNoGoFA` to the ITI after normal trial end. Later licks cannot override the first qualifying side on a match trial, but right licks never prevent a subsequent left FA on a non-match trial.
+
+In either mode, an eligible match can receive a left Pavlov reward at the start of the reward period if no response-contingent reward has been delivered or scheduled.
 
 Both raw lick traces are plotted and recorded as `LeftLick.bin` and `RightLick.bin` when binary recording is enabled, and exported to NWB through the existing optional-trace export. Both configured channels must be distinct and included in `Channels`. Trial logs preserve `left_lick_count` and `right_lick_count`. For match trials, `choice_side` stores the first qualifying side, `correct_side` is left, and `lick_count` holds the chosen side's count (zero without a choice). For non-match trials, `choice_side` is left only for a left-criterion FA, `correct_side` is empty because no side response is required, and `lick_count` holds the left count. Existing single-threshold protocols import their `Lickthreshold` as the default for both side thresholds unless side-specific values are supplied.
 
@@ -359,12 +361,6 @@ Manual GUI reward controls call the same output path:
 - Keep trial creation in `create_trial()` so CSV and parameter rows remain synchronized.
 - If adding a new outcome or reward path, decide separately whether it changes behavior scoring, reward delivery, or both.
 - For any new task, implement explicit start, update, finish, and clear behavior rather than spreading state changes across unrelated functions.
-
-
-
-## Classic Go/No-Go fork quiet period (v8)
-
-A fork-triggered Go/No-Go trial requires the signal to remain continuously below the trigger threshold for at least 1 second immediately before the rising crossing. Any high sample resets this timer, including crossings rejected during ITI or timeout. Low time during ITI may count; the ITI/timeout must still finish before a new crossing is accepted. At session start, the low period begins at the first observed low sample. A held-high signal never starts a trial after the timer or ITI expires. Lick-triggered Go/No-Go, DMTS, Lever, and tAC rules are unchanged.
 
 ## Go/No-Go SmartTask
 

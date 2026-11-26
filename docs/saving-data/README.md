@@ -21,13 +21,16 @@ It also writes `parameters.dat` and initializes:
 | --- | --- | --- |
 | `parameters.dat` | `write_parameters_dat()` | Session-level parameter snapshot written at session start. |
 | `TrialLog.csv` | `write_trial_log()` | Trial-by-trial behavioral outcomes and timing. |
+| `TrialLog.tsv` | `write_trial_log()` | Same trial rows as the CSV, tab-separated with a UTF-8 BOM. |
 | `Parameters.csv` | `write_parameters_csv()` | Trial-by-trial parameter rows and block labels. |
 | `BehaviorSignal.bin` | `handle_data()` | Continuous selected behavior signal as binary doubles. Older sessions may contain the legacy name `IRFork.bin`. |
-| `LeftLick.bin` | `handle_data()` | tAC-family continuous left lick signal from `TACLeftChannel`. |
-| `RightLick.bin` | `handle_data()` | tAC-family continuous right lick signal from `TACRightChannel`. |
+| `LeftLick.bin` | `handle_data()` | Continuous left lick signal from `TACLeftChannel`. |
+| `RightLick.bin` | `handle_data()` | Continuous right lick signal from `TACRightChannel`. |
 | `SoundCopy.bin` | `handle_data()` | Continuous recorded sound-copy channel as binary doubles. |
 | `TrialState.bin` | `handle_data()` | Continuous 0/1 trial-state trace as binary doubles. |
 | `*.nwb` | `save_nwb()` | NWB export with acquisition, stimulus, trial, and compatibility datasets. |
+
+When binary recording is enabled, the separate lick streams are written for tAC, tAC pretraining, and lick-triggered DMTS.
 
 ## CSV Writing
 
@@ -73,15 +76,15 @@ Parameter rows are created inside `create_trial()`. They capture the active prot
 
 ## Binary Stream Contract
 
-Binary files are written as little-endian double values using `struct.pack("<d", value)`.
+Binary files contain native-endian 64-bit doubles packed in chunks with `struct.pack` (little-endian on Windows).
 
 Readers should use the acquisition rate from `parameters.dat` to reconstruct sample times.
 
 Current binary streams:
 
 - `BehaviorSignal.bin`: selected behavior signal used for trial detection and scoring.
-- `LeftLick.bin`: tAC-family left lick signal, written for `TaskType=tAC` and `TaskType=tACPretraining`.
-- `RightLick.bin`: tAC-family right lick signal, written for `TaskType=tAC` and `TaskType=tACPretraining`.
+- `LeftLick.bin`: Left lick signal for dual-lick tasks.
+- `RightLick.bin`: Right lick signal for dual-lick tasks.
 - `SoundCopy.bin`: sound-copy signal, or zeros when the column is unavailable.
 - `TrialState.bin`: synthetic trial-state trace.
 
@@ -96,7 +99,7 @@ These in-memory lists support plotting and export:
 
 `full_*` lists are session-wide. Non-full lists are windowed for live plotting.
 
-Live plotting uses `sound_outputs` as onset/offset epochs and draws each visible sound as a lightweight green rectangle. The saved `SoundCopy.bin` and NWB sound traces are still based on the recorded/generated sound-copy data, not the simplified live rectangle.
+Live plotting uses `sound_outputs` as onset/offset epochs and draws each visible sound as a lightweight green rectangle. `SoundCopy.bin` contains acquired samples. NWB SoundCopy prefers the recorded trace when it contains a usable signal and otherwise reconstructs the trace from the recorded output epochs.
 
 ## NWB Export
 
@@ -119,13 +122,17 @@ Main functions:
 
 - `/acquisition/IRFork/data`
 - `/acquisition/BehaviorSignal/data`
+- `/acquisition/CameraSignal/data` when `CameraSignal.bin` contains recorded samples.
+- `/acquisition/StimTrigger/data` when `StimTrigger.bin` contains recorded AI4 samples. With AO1 wired to AI4, the trace captures the 5 V, 100 ms trial-onset stimulus marker.
 - `/acquisition/LeftLick/data` when `LeftLick.bin` exists.
 - `/acquisition/RightLick/data` when `RightLick.bin` exists.
 - `/stimulus/presentation/SoundCopy/data`
 - `/acquisition/Parameters/key`
 - `/acquisition/Parameters/value`
 
-The NWB export keeps `/acquisition/IRFork/data` as a compatibility trace but also writes `/acquisition/BehaviorSignal/data` as the current descriptive name. tAC-family sessions additionally write `/acquisition/LeftLick/data` and `/acquisition/RightLick/data` when the corresponding binary files are present. If new datasets are required by downstream tools, add them in `save_nwb()` or `write_nwb_contract_hdf5()` and update validation when they become mandatory.
+The NWB export keeps `/acquisition/IRFork/data` as a compatibility trace but also writes `/acquisition/BehaviorSignal/data` as the current descriptive name. Dual-lick sessions additionally write `/acquisition/LeftLick/data` and `/acquisition/RightLick/data` when the corresponding binary files are present. If new datasets are required by downstream tools, add them in `save_nwb()` or `write_nwb_contract_hdf5()` and update validation when they become mandatory.
+
+See the [NWB data contract](../NWB_BEHAVIOR_GUI_DATA_CONTRACT.md) for downstream compatibility paths.
 
 ## Trial Anchors In NWB
 
@@ -141,7 +148,7 @@ Rows outside the continuous recording can be skipped during export, and the expo
 
 - If a new parameter affects analysis, include it in `parameters.dat`, `Parameters.csv`, and NWB metadata.
 - tAC side-specific reward routing is saved as `LeftRewardLine=port2/line6` and `RightRewardLine=port2/line7`.
-- Lever live plotting can show licks from `ai0`, but that Lever lick trace is live-only unless a separate saved stream is added later.
+- Lever mode plots the camera signal from `ai0` and saves its raw voltage samples as binary doubles in `CameraSignal.bin` when binary recording is enabled.
 - If a new trial outcome is added, update CSV rows and NWB trial-type conversion helpers.
 - If a new continuous stream is added, write it, close it, export it, and validate it.
 - Avoid changing existing field names unless downstream analysis is updated at the same time.

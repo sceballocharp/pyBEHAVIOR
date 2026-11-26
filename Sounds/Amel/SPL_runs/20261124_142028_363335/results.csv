@@ -1,0 +1,4 @@
+sound_id,playback_percent,rms_volts,spl_db,input_clipped,capture_file
+1,1,0.17838440400606267,79.00653772090945,False,sound_0001_playback_01.npz
+1,10,0.14066768142927535,76.94328667092721,False,sound_0001_playback_10.npz
+1,25,0.10700896388314278,74.56780326695329,False,sound_0001_playback_25.npz

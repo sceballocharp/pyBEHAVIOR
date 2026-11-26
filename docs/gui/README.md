@@ -44,14 +44,14 @@ The `Behavior` tab currently contains these sections:
 | Left column, top | `Control And Files` | Start/stop, import parameters, NWB save, `.bin` viewer, simulation, file selectors, left/right reward trains, stim generator. |
 | Left column | `Session` | User, mouse, project, output format, save root. |
 | Left column | `Trigger And Sound` | Trigger source, binary writing, automatic reward toggle, manual left/right reward buttons, sound playback, threshold, pulse duration, sound ID/level, task-specific checkboxes. |
-| Left column, center | `Live Acquisition` | Live plot canvas. For Lever, this draws the `ai6` lever/IR fork signal plus the `ai0` lick trace. For tAC and tAC pretraining, this draws separate left/right lick traces from `TACLeftChannel` and `TACRightChannel`. |
+| Left column, center | `Live Acquisition` | Live plot canvas. For Lever, this draws the `ai6` lever/IR fork signal plus the `ai0` camera trace. For tAC, tAC pretraining, and lick-triggered DMTS, this draws separate left/right lick traces from `TACLeftChannel` and `TACRightChannel`. |
 | Left column, bottom | `Output` | Text log. |
 | Right parameter column, top | `Closed Loop Sequence` | Sequence length, values, weights, seed, max trials, sequence status. |
 | Right parameter column | `Acquisition` | NI device, channel list, acquisition rate, plotting window, callback size, and scaling. Terminal configuration is kept internal. |
 | Right parameter column | `Session Health` | Observed rate, callback timing, dropped plot frames, reward count, trial count, and current state. |
 | Right parameter column, bottom | `Trial Structure` | Task timing, response criteria, reward settings, task-specific fields. |
 
-The root frame is split into two main columns. `parameter_column` is placed at root column `1` and spans rows `0` through `5`, so the parameter panels occupy the full GUI height on the right. The operational controls, live plot, and log are placed in root column `0`. Parameter panels are arranged as two label-entry groups per row, using grid columns `0/1` and `2/3`.
+The root frame is split into two main columns. `build_scrollable_settings()` places a canvas and vertical scrollbar in root column `1`, spanning rows `0` through `5`. The parameter panels sit inside the canvas and scroll with the wheel over the settings pane. `fit_initial_window()` sizes the initial window to fit the available screen, using the work area on Windows. The operational controls, live plot, and log are placed in root column `0`. Parameter panels are arranged as two label-entry groups per row, using grid columns `0/1` and `2/3`.
 
 `Trigger And Sound` also includes read-only status text for the selected behavior channel, active task rule, reward valve mapping, and light trigger TTL line. These labels are backed by `behavior_channel_var`, `behavior_rule_var`, `left_valve_var`, `right_valve_var`, and `light_ttl_var`, and are refreshed by `update_behavior_readouts()` or `update_valve_mapping_readouts()`.
 
@@ -185,7 +185,7 @@ Examples:
 | Import parameters | `self.import_parameters_file` |
 | Save NWB | `self.save_nwb_placeholder` |
 | Open `.bin` | `self.open_bin` |
-| Results Figure | `self.open_results_window` |
+| Session Overview | `self.open_results_window` |
 | 100 Left | `self.toggle_reward_train("left")` |
 | 100 Right | `self.toggle_reward_train("right")` |
 | Left Reward | `self.send_output_pulse(reward_side="left")` |
@@ -199,16 +199,17 @@ For layout-only edits, keep these command bindings unchanged.
 
 `update_task_parameter_visibility()` currently handles:
 
-- `Sound delay s` visible for non-lever, non-DMTS tasks.
+- `Sound delay s` visible for Classic Go/No-Go.
 - `Delay s` visible for DMTS.
 - `Min licks` hidden for lever and tAC.
-- `Lick thresh` visible for non-lever, non-tAC lick trigger.
+- `Lick thresh` visible for classic lick-triggered Go/No-Go.
 - `Resp. hold %` visible for non-lever, non-tAC non-lick trigger.
-- Lever hold/start debounce/release fields visible for lever.
+- Lever shows hold and debounce settings, `StartSeq`, `EndSeq`, and `Test start ID`.
 - `Require release + bonus` and `Require release within window` checkboxes visible for lever in `Trial Structure`.
 - `Random DMTS sounds` checkbox visible for DMTS.
-- Sample/test/fork grace/sound IDs visible for DMTS.
-- tAC left/right channel and threshold fields visible for `TaskType=tAC` and `TaskType=tACPretraining`.
+- DMTS shows the sound ID list. The fixed sample/test sound IDs and fork-grace entries are hidden.
+- The shared punishment WAV controls appear as **No release noise** and **Noise file** for Lever, and **NonMatch FA noise** and **FA noise file** for DMTS.
+- Left/right channel and threshold fields appear for tAC, tAC pretraining, and lick-triggered DMTS.
 - tAC choice-lick count is used by normal tAC; tAC pretraining rewards alternating left/right or right/left sequences.
 
 When adding a task-specific control, add it to this visibility function.
@@ -291,7 +292,7 @@ Before finishing a GUI restructuring change:
 .venv\Scripts\python.exe -m py_compile pyBEHAVIOR_v8.py
 ```
 
-6. If possible on the rig computer, open the GUI and switch/import all four protocol families to check layout.
+6. If possible on the rig computer, open the GUI and switch between or import protocols for all five task types to check layout.
 
 ## Common Pitfalls
 

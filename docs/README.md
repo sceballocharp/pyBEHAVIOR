@@ -11,7 +11,9 @@ This folder documents the current `pyBEHAVIOR_v8.py` runtime and its protocol-ge
 | Main Tkinter GUI structure and safe layout edits | `pyBEHAVIOR_v8.py` | [GUI](gui/README.md) |
 | Classic Go/No-Go, Lever, DMTS scoring and reward rules | `pyBEHAVIOR_v8.py` | [Behavior Rules](behavior-rules/README.md) |
 | Live trace, ITI shading, event overlays, results window | `pyBEHAVIOR_v8.py` | [Plotting](plotting/README.md) |
-| Binary streams, CSV logs, NWB export contract | `pyBEHAVIOR_v8.py` | [Saving Data](saving-data/README.md) |
+| Binary streams, trial logs, NWB export contract | `pyBEHAVIOR_v8.py` | [Saving Data](saving-data/README.md) |
+
+The [NWB data contract](NWB_BEHAVIOR_GUI_DATA_CONTRACT.md) covers downstream compatibility. Illustrated walkthroughs are available for [Go/No-Go](GoNoGo-PNG/01-session-workflow.png) and [Lever](Lever_PNG/01-lever-trial-timeline.png).
 
 ## Main Runtime
 
@@ -24,7 +26,7 @@ Important conventions:
 - All GUI drawing and logging should happen through `plot_queue`, then `_drain_plot_queue()` on the Tk main thread.
 - Trial rows are appended by `create_trial()` and finalized by task-specific finish functions.
 - Session files are created under `save_root/UserName/behavior_data/M<MouseId>/<YYYYMMDD>/<HHMMSS>_Data`.
-- `parameters.dat`, `Parameters.csv`, `TrialLog.csv`, binary streams, and NWB export must stay mutually consistent.
+- `parameters.dat`, `Parameters.csv`, `TrialLog.csv`, `TrialLog.tsv`, binary streams, and NWB export must stay mutually consistent.
 
 ## Current Protocol Families
 
@@ -36,7 +38,7 @@ Important conventions:
 - `tAC`
 - `tACPretraining`
 
-The parameter reference in `pyBEHAVIOR_v8_parameters.md` is still the compact user-facing parameter table. The files in this folder describe the implementation contracts around those parameters.
+The [parameter reference](../pyBEHAVIOR_v8_parameters.md) is still the compact user-facing parameter table. The files in this folder describe the implementation contracts around those parameters.
 
 ## Recommended Workflow For Future Changes
 

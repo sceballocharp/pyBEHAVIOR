@@ -1,0 +1,3 @@
+sound_id,playback_percent,rms_volts,spl_db,input_clipped,capture_file,bandpass_enabled,bandpass_high_hz
+1,100.0,0.039885442710616024,65.99568842449948,False,sound_0001_playback_100.npz,True,33750.0
+2,100.0,0.060271218694684964,69.58159954807654,False,sound_0002_playback_100.npz,True,33750.0

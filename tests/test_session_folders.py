@@ -19,10 +19,12 @@ class SessionFolderTests(unittest.TestCase):
         methods['datetime'] = Mock()
         methods['datetime'].now.return_value = datetime(2026, 10, 27, 12, 0, 0)
         methods['re'] = re
+        methods['nidaqmx'] = None
         app = SimpleNamespace(
             exp_folder='', trial_log_path='', parameters_log_path='',
             behavior_signal_file=None, left_lick_file=None, right_lick_file=None,
-            soundcopy_file=None, trial_state_file=None,
+            soundcopy_file=None, trial_state_file=None, camera_signal_file=None, stim_trigger_file=None,
+            is_lever_task=lambda: False,
             write_behavior_signal_bin=Var(True), uses_dual_lick_channels=lambda: True,
             save_root=Var(str(root)), user_name=Var('User'), mouse_id=Var('99'),
             project_name=Var('DMTS'),
