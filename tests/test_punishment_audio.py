@@ -55,6 +55,7 @@ class PunishmentAudioTests(unittest.TestCase):
         path = str(ROOT / 'Sounds/Punishment/white_noise.wav')
         row = {}
         app = SimpleNamespace(load_fa_noise=Mock(return_value=(path, 4, np.array([1.0, -1.0]))),
+            device=Var(""), connections={"device": "Dev2", "speaker_output": "ao2"},
             get_sound_level_gain=lambda: 0.2, fa_noise_level_multiplier=Var('1.25'),
             record_sound_output=Mock(), log=Mock(), write_trial_log=Mock(),
             get_sound_by_id=Mock(side_effect=AssertionError('Task bank must not be consulted')),

@@ -56,8 +56,8 @@ def validate_setting(name, text, context):
             return 'Select a .mat sound bank'
         if name == 'fa_noise_file' and not text.lower().endswith('.wav'):
             return 'Select a .wav noise file'
-        if name == 'ni_script' and not text.lower().endswith('.m'):
-            return 'Select a .m setup script'
+        if name == 'ni_script' and not text.lower().endswith(('.json', '.m')):
+            return 'Select a .json connections file'
         return ''
     if name in {'tac_left_channel', 'tac_right_channel', 'channels'}:
         channel = r'ai\d+'

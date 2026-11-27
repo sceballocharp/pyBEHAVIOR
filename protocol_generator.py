@@ -6,7 +6,7 @@ from tkinter import filedialog, messagebox, ttk
 
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_NI_SCRIPT = os.path.join(APP_DIR, "setup_valves_IRFork.m").replace(os.sep, "/")
+DEFAULT_NI_SCRIPT = os.path.join(APP_DIR, "setup_connects.json").replace(os.sep, "/")
 
 
 @dataclass(frozen=True)
@@ -351,7 +351,7 @@ class ProtocolGenerator(tk.Tk):
         return [parameter for parameter in PARAMETERS if parameter.section in sections]
 
     def choose_ni_script(self):
-        self.choose_file("NICard_filename", [("MATLAB files", "*.m"), ("All files", "*.*")])
+        self.choose_file("NICard_filename", [("NI connections JSON", "*.json")])
 
     def choose_sound_file(self):
         self.choose_file("Sound_filename", [("Sound files", "*.mat *.wav"), ("All files", "*.*")])

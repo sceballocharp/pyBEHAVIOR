@@ -1,0 +1,21 @@
+{
+  "source": "C:\\Users\\BEHAVIOR_102\\Documents\\GitHub\\pyBEHAVIOR\\Sounds\\AllSounds_Corrected.mat",
+  "calibration_pa_per_v": 1.0,
+  "playback_percent": [
+    1.0,
+    10.0,
+    25.0,
+    100.0
+  ],
+  "sound_ids": [
+    1,
+    16
+  ],
+  "device": "Dev1",
+  "input_rate": 75000,
+  "output_rate": 192000,
+  "measurement": "Unweighted AC RMS over AI4 > 0.5 V",
+  "repeats": 1,
+  "bandpass_enabled": false,
+  "bandpass": null
+}

@@ -263,6 +263,10 @@ Verify that:
 
 ## Hardware Defaults
 
+The **NI script** field defaults to [setup_connects.json](setup_connects.json). Use **Browse** to select a rig connections JSON, or edit the selected file with acquisition stopped. **Start Live** rereads the file before opening the NI tasks. It defines the NI device, acquisition channels, terminal mode, and signal assignments. Channel names are relative to the device. Input assignments must appear in `analog_inputs`, and output assignments must use distinct lines.
+
+The `input_roles_by_channel` section lists each physical input with its roles. Use `task_usage` to check which role applies before switching tasks. Selecting a different file or changing its contents refreshes the GUI device and channel defaults. GUI and protocol overrides carry through when the same configuration is already active. Protocols save the selected path as `NICard_filename`. Legacy `.m` entries use the bundled JSON.
+
 The current rig convention is:
 
 | Signal | Default channel/line | Direction | Role |
