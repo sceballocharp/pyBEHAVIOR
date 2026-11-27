@@ -32,8 +32,8 @@
       "speaker_output": "Audible trial stimulus when sound playback is enabled.",
       "sound_copy_input": "Records the audio monitor signal.",
       "light_trigger_output": "Digital trigger when a Braincodec sequence is loaded.",
-      "stim_trigger_output": "Analog marker for an audible trial stimulus or a nonzero Braincodec light stimulus.",
-      "stim_trigger_input": "Records the analog stimulus marker if wired back to this input."
+      "stim_trigger_output": "Digital marker for each audible trial stimulus and each nonzero Braincodec light stimulus.",
+      "stim_trigger_input": "Records the digital stimulus marker if wired back to this input."
     },
     "DMTS": {
       "ir_fork_input": "IRFork mode: detects trial start and measures fork occupancy for scoring.",
@@ -44,8 +44,8 @@
       "speaker_output": "Sample and test audio on sound trials. Also plays the optional NonMatch false-alarm noise.",
       "sound_copy_input": "Records the audio monitor signal.",
       "light_trigger_output": "Digital sample and test triggers on Braincodec light trials.",
-      "stim_trigger_output": "Analog marker for the sample stimulus on sound or light trials.",
-      "stim_trigger_input": "Records the analog stimulus marker if wired back to this input."
+      "stim_trigger_output": "Digital marker for both sample and test stimuli on sound or light trials.",
+      "stim_trigger_input": "Records the digital stimulus marker if wired back to this input."
     },
     "Lever": {
       "lever_input": "Detects lever onset, measures hold duration and detects release.",
@@ -53,8 +53,8 @@
       "left_reward_output": "Automatic reward for qualifying holds or releases, according to the selected mode.",
       "speaker_output": "Plays the Lever clip sequence when enabled and the optional no-release noise.",
       "sound_copy_input": "Records the audio monitor signal.",
-      "stim_trigger_output": "Analog marker on the first clip of the Lever sound sequence.",
-      "stim_trigger_input": "Records the analog stimulus marker if wired back to this input."
+      "stim_trigger_output": "Digital marker on every clip of the Lever sound sequence.",
+      "stim_trigger_input": "Records the digital stimulus marker if wired back to this input."
     }
   }
 }

@@ -2751,7 +2751,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         if self.braincodec_sequence_loaded:
             self.send_light_trigger_pulse(from_worker=True, stim_trigger=light_stimulus)
         if self.play_sound_on_crossing.get() and sound_id > 0:
-            self.play_loaded_sound(sound_id=sound_id, from_worker=True, start_s=trial_start_s, stim_trigger=not light_stimulus)
+            self.play_loaded_sound(sound_id=sound_id, from_worker=True, start_s=trial_start_s, stim_trigger=True)
         self.last_trigger_time = trial_start_s
         trial_type_id, trial_type = stimulus["trial_type_id"], stimulus["trial_type"]
         light_code = stimulus["light_code"]
@@ -2964,7 +2964,7 @@ class BehaviorAcquisitionApp(tk.Tk):
                 completion_timeout=1.0 if phase == 'test' else 0)
             if phase == 'test':
                 self.extend_dmts_light_timeline(status.get('completion_wait_s', 0), shift_test=True)
-            if not self.send_light_trigger_pulse(from_worker=True, stim_trigger=phase == 'sample'):
+            if not self.send_light_trigger_pulse(from_worker=True, stim_trigger=True):
                 raise RuntimeError('NI light trigger failed')
             return True
         except Exception as exc:
@@ -3381,6 +3381,7 @@ class BehaviorAcquisitionApp(tk.Tk):
                         sound_id=self.active_dmts_test_sound_id,
                         from_worker=True,
                         start_s=self.active_dmts_test_sound_time_s,
+                        stim_trigger=True,
                     )
                 self.active_dmts_test_sound_played = True
 
@@ -3678,7 +3679,6 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.active_trial_base_iti_s = iti_s
         self.active_trial_extra_timeout_s = 0.0
         self.active_lever_sound_id = int(self.get_active_trial_row()["sound_id"])
-        self.active_lever_first_sound_id = self.active_lever_sound_id
         # Snapshot the inclusive GO endpoint for this trial.
         self.active_lever_end_sound_id = (
             None if str(self.get_active_trial_row().get("TrialType", "")).endswith("Lever-Test")
@@ -3753,9 +3753,8 @@ class BehaviorAcquisitionApp(tk.Tk):
         end_id = self.active_lever_end_sound_id
         duration_s = None
         if end_id is None or sound_id <= end_id:
-            first_sound = sound_id == self.active_lever_first_sound_id
             duration_s = self.play_loaded_sound(
-                sound_id=sound_id, from_worker=True, start_s=sample_time_s, stim_trigger=first_sound
+                sound_id=sound_id, from_worker=True, start_s=sample_time_s, stim_trigger=True
             )
         if duration_s is None:
             self.active_lever_next_sound_time_s = None
@@ -4719,12 +4718,8 @@ class BehaviorAcquisitionApp(tk.Tk):
     def reset_stim_trigger_output(self, device):
         output = self.connections["stim_trigger_output"]
         with nidaqmx.Task() as task:
-            if output.startswith("port"):
-                task.do_channels.add_do_chan(f"{device}/{output}", line_grouping=LineGrouping.CHAN_PER_LINE)
-                task.write(False)
-            else:
-                task.ao_channels.add_ao_voltage_chan(f"{device}/{output}")
-                task.write(0.0)
+            task.do_channels.add_do_chan(f"{device}/{output}", line_grouping=LineGrouping.CHAN_PER_LINE)
+            task.write(False)
 
     @contextmanager
     def digital_stim_trigger(self, device, output):
@@ -4759,32 +4754,20 @@ class BehaviorAcquisitionApp(tk.Tk):
         if lock is not None and not lock.acquire(blocking=False):
             raise RuntimeError("Audio output is busy; sound was not delayed")
         task = None
-        completed = False
-        output = self.connections["stim_trigger_output"]
-        digital_marker = stim_trigger and output.startswith("port")
-        analog_marker = stim_trigger and not digital_marker
         try:
-            marker_pulse = self.digital_stim_trigger(device, output) if digital_marker else nullcontext()
-            if signal is None and digital_marker:
+            marker_pulse = (
+                self.digital_stim_trigger(device, self.connections["stim_trigger_output"])
+                if stim_trigger else nullcontext()
+            )
+            if signal is None:
                 with marker_pulse:
                     if on_start is not None:
                         on_start()
                 return
             task = nidaqmx.Task()
-            values = []
-            if signal is not None:
-                task.ao_channels.add_ao_voltage_chan(f"{device}/{self.connections['speaker_output']}")
-                values = signal.tolist() if hasattr(signal, "tolist") else list(signal)
+            task.ao_channels.add_ao_voltage_chan(f"{device}/{self.connections['speaker_output']}")
+            values = signal.tolist() if hasattr(signal, "tolist") else list(signal)
             sample_count = len(values)
-            if analog_marker:
-                task.ao_channels.add_ao_voltage_chan(f"{device}/{output}")
-                high_samples = round(fs * 0.1)
-                sample_count = max(sample_count, high_samples + 1)
-                marker = [5.0] * high_samples + [0.0] * (sample_count - high_samples)
-                if signal is None:
-                    values = marker
-                else:
-                    values = [values + [0.0] * (sample_count - len(values)), marker]
             task.timing.cfg_samp_clk_timing(fs, sample_mode=AcquisitionType.FINITE, samps_per_chan=sample_count)
             task.write(values, auto_start=False)
             with marker_pulse:
@@ -4793,16 +4776,10 @@ class BehaviorAcquisitionApp(tk.Tk):
                     on_start()
                 task.wait_until_done(timeout=max(2.0, sample_count / fs + 1.0))
                 task.stop()
-            completed = True
         finally:
             try:
                 if task is not None:
                     task.close()
-                if analog_marker and not completed:
-                    try:
-                        self.reset_stim_trigger_output(device)
-                    except Exception as exc:
-                        self.plot_queue.put(("log", f"Could not reset {output} to 0 V: {exc}"))
             finally:
                 if lock is not None:
                     lock.release()
@@ -5084,7 +5061,7 @@ class BehaviorAcquisitionApp(tk.Tk):
                     unit="volts",
                     starting_time=0.0,
                     rate=rate,
-                    description="Recorded analog loopback of the trial-onset stimulus marker.",
+                    description="Recorded loopback of the digital marker for each task stimulus.",
                 )
             )
         camera_trace = self.get_optional_binary_trace("CameraSignal.bin", len(data))

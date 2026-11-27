@@ -27,7 +27,7 @@ def load_rig_connections(path):
             "right_reward_output": r"port\d+/line\d+",
             "light_trigger_output": r"port\d+/line\d+",
             "speaker_output": r"ao\d+",
-            "stim_trigger_output": r"(?:ao\d+|port\d+/line\d+)",
+            "stim_trigger_output": r"port\d+/line\d+",
         }
         grouped_roles = config.get("input_roles_by_channel")
         if grouped_roles is not None:

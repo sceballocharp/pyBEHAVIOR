@@ -172,6 +172,7 @@ class LeverModeTests(unittest.TestCase):
         for when in (0, 0.6, 1.2):
             methods["play_next_lever_sound"](app, when)
         self.assertEqual([c.kwargs["sound_id"] for c in app.play_loaded_sound.call_args_list], [10, 11, 12])
+        self.assertTrue(all(c.kwargs["stim_trigger"] for c in app.play_loaded_sound.call_args_list))
 
     def test_test_trials_never_reward_in_any_mode(self):
         methods = load_methods("pyBEHAVIOR_v8.py", {"maybe_send_go_reward"})
