@@ -2607,5 +2607,21 @@
       "fa_noise_repeats": 3,
       "nonmatch_only_sounds": false
     }
+  },
+  {
+    "session_id": "d949b95e-965f-4eb6-81fa-5d29deb9a937",
+    "user": "Sebastian",
+    "animal_id": "5260",
+    "project": "GoNoGo_FM_Amel_2ndPart_gonogo",
+    "sound_ids": [
+      1,
+      2
+    ],
+    "started_at": "2026-11-27T12:18:22+01:00",
+    "stopped_at": null,
+    "status": "running",
+    "simulation": false,
+    "trials": 0,
+    "rewards": 0
   }
 ]

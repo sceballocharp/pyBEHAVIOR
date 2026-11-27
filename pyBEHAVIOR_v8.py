@@ -2,6 +2,7 @@
 
 import os
 from collections import deque
+from contextlib import contextmanager, nullcontext
 import queue
 import random
 import re
@@ -2041,6 +2042,8 @@ class BehaviorAcquisitionApp(tk.Tk):
             traces = [(f"Lever {self.get_behavior_signal_channel_name()}", list(self.data_buffer), "#1f77b4")]
             if camera_values and self.plot_camera_signal.get():
                 traces.append((f"Camera {self.get_camera_signal_channel_name()}", list(self.camera_signal_buffer), "#d62728"))
+            if self.uses_lever_left_lick_channel():
+                traces.append((f"Left lick {self.get_tac_left_channel_name()}", list(self.tac_left_buffer), "#9467bd"))
             plot_payload = (list(self.time_buffer), list(self.data_buffer), traces)
         else:
             plot_payload = (list(self.time_buffer), list(self.data_buffer))
@@ -2297,6 +2300,9 @@ class BehaviorAcquisitionApp(tk.Tk):
         if self.uses_dual_lick_channels():
             self.left_lick_file = open(os.path.join(self.exp_folder, "LeftLick.bin"), "xb")
             self.right_lick_file = open(os.path.join(self.exp_folder, "RightLick.bin"), "xb")
+        elif self.uses_lever_left_lick_channel():
+            self.left_lick_file = open(os.path.join(self.exp_folder, "LeftLick.bin"), "xb")
+            self.log(f"Writing LeftLick.bin from {self.get_tac_left_channel_name()}: {self.exp_folder}")
         if self.is_lever_task() and self.get_channel_index(self.get_camera_signal_channel_name()) is not None:
             self.camera_signal_file = open(os.path.join(self.exp_folder, "CameraSignal.bin"), "xb")
             self.log(f"Writing CameraSignal.bin: {self.exp_folder}")
@@ -2400,7 +2406,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             "TACLeftThreshold": self.tac_left_threshold.get(),
             "TACRightThreshold": self.tac_right_threshold.get(),
             "TACMinlickcount": self.tac_min_lick_count.get(),
-            "TACLeftBinary": "LeftLick.bin" if self.uses_dual_lick_channels() else "",
+            "TACLeftBinary": "LeftLick.bin" if self.uses_dual_lick_channels() or self.uses_lever_left_lick_channel() else "",
             "TACRightBinary": "RightLick.bin" if self.uses_dual_lick_channels() else "",
             "LeverThreshold": self.threshold_v.get(),
             "LeverHoldTime_s": self.lever_hold_time_s.get(),
@@ -2999,6 +3005,14 @@ class BehaviorAcquisitionApp(tk.Tk):
 
     def uses_dual_lick_channels(self):
         return self.is_tac_family_task() or (self.is_dmts_task() and self.is_lick_trigger())
+
+    def uses_lever_left_lick_channel(self):
+        return (
+            self.is_lever_task()
+            and self.connections["left_lick_input"] == "ai3"
+            and self.get_tac_left_channel_name().lower() == "ai3"
+            and self.get_channel_index("ai3") is not None
+        )
 
     def is_active_dmts_blank(self):
         return self.active_dmts_sample_sound_id == 0 and self.active_dmts_test_sound_id == 0
@@ -4703,9 +4717,41 @@ class BehaviorAcquisitionApp(tk.Tk):
             self.sound_outputs.pop(0)
 
     def reset_stim_trigger_output(self, device):
+        output = self.connections["stim_trigger_output"]
         with nidaqmx.Task() as task:
-            task.ao_channels.add_ao_voltage_chan(f"{device}/{self.connections['stim_trigger_output']}")
-            task.write(0.0)
+            if output.startswith("port"):
+                task.do_channels.add_do_chan(f"{device}/{output}", line_grouping=LineGrouping.CHAN_PER_LINE)
+                task.write(False)
+            else:
+                task.ao_channels.add_ao_voltage_chan(f"{device}/{output}")
+                task.write(0.0)
+
+    @contextmanager
+    def digital_stim_trigger(self, device, output):
+        with nidaqmx.Task() as task:
+            task.do_channels.add_do_chan(f"{device}/{output}", line_grouping=LineGrouping.CHAN_PER_LINE)
+            task.write(False)
+            errors = []
+
+            def end_pulse():
+                try:
+                    task.write(False)
+                except Exception as exc:
+                    errors.append(exc)
+
+            timer = threading.Timer(0.1, end_pulse)
+            try:
+                task.write(True)
+                timer.start()
+                try:
+                    yield
+                finally:
+                    timer.join()
+            finally:
+                if timer.ident is None or errors:
+                    task.write(False)
+            if errors:
+                raise RuntimeError(f"Could not end stimulus pulse on {device}/{output}") from errors[0]
 
     def play_sound_on_ni(self, signal, fs, stim_trigger=False, on_start=None):
         device = self.device.get().strip() or self.connections["device"]
@@ -4714,15 +4760,24 @@ class BehaviorAcquisitionApp(tk.Tk):
             raise RuntimeError("Audio output is busy; sound was not delayed")
         task = None
         completed = False
+        output = self.connections["stim_trigger_output"]
+        digital_marker = stim_trigger and output.startswith("port")
+        analog_marker = stim_trigger and not digital_marker
         try:
+            marker_pulse = self.digital_stim_trigger(device, output) if digital_marker else nullcontext()
+            if signal is None and digital_marker:
+                with marker_pulse:
+                    if on_start is not None:
+                        on_start()
+                return
             task = nidaqmx.Task()
             values = []
             if signal is not None:
                 task.ao_channels.add_ao_voltage_chan(f"{device}/{self.connections['speaker_output']}")
                 values = signal.tolist() if hasattr(signal, "tolist") else list(signal)
             sample_count = len(values)
-            if stim_trigger:
-                task.ao_channels.add_ao_voltage_chan(f"{device}/{self.connections['stim_trigger_output']}")
+            if analog_marker:
+                task.ao_channels.add_ao_voltage_chan(f"{device}/{output}")
                 high_samples = round(fs * 0.1)
                 sample_count = max(sample_count, high_samples + 1)
                 marker = [5.0] * high_samples + [0.0] * (sample_count - high_samples)
@@ -4732,21 +4787,22 @@ class BehaviorAcquisitionApp(tk.Tk):
                     values = [values + [0.0] * (sample_count - len(values)), marker]
             task.timing.cfg_samp_clk_timing(fs, sample_mode=AcquisitionType.FINITE, samps_per_chan=sample_count)
             task.write(values, auto_start=False)
-            task.start()
-            if on_start is not None:
-                on_start()
-            task.wait_until_done(timeout=max(2.0, sample_count / fs + 1.0))
-            task.stop()
+            with marker_pulse:
+                task.start()
+                if on_start is not None:
+                    on_start()
+                task.wait_until_done(timeout=max(2.0, sample_count / fs + 1.0))
+                task.stop()
             completed = True
         finally:
             try:
                 if task is not None:
                     task.close()
-                if stim_trigger and not completed:
+                if analog_marker and not completed:
                     try:
                         self.reset_stim_trigger_output(device)
                     except Exception as exc:
-                        self.plot_queue.put(("log", f"Could not reset AO1 to 0 V: {exc}"))
+                        self.plot_queue.put(("log", f"Could not reset {output} to 0 V: {exc}"))
             finally:
                 if lock is not None:
                     lock.release()
@@ -5028,7 +5084,7 @@ class BehaviorAcquisitionApp(tk.Tk):
                     unit="volts",
                     starting_time=0.0,
                     rate=rate,
-                    description="Recorded AI4 loopback of the AO1 trial-onset marker.",
+                    description="Recorded analog loopback of the trial-onset stimulus marker.",
                 )
             )
         camera_trace = self.get_optional_binary_trace("CameraSignal.bin", len(data))
