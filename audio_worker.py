@@ -17,6 +17,7 @@ class AudioJob:
     device: str = 'Dev1'
     simulation: bool = False
     token: str = field(default_factory=lambda: str(uuid4()))
+    channel: str = "ao0"
 
 
 def play_audio(job, cancel, started):
@@ -34,7 +35,7 @@ def play_audio(job, cancel, started):
         task = nidaqmx.Task()
         was_started = False
         try:
-            task.ao_channels.add_ao_voltage_chan(f'{job.device}/ao0')
+            task.ao_channels.add_ao_voltage_chan(f'{job.device}/{job.channel}')
             task.timing.cfg_samp_clk_timing(job.rate, sample_mode=AcquisitionType.FINITE,
                                            samps_per_chan=len(job.signal))
             task.write(job.signal.tolist(), auto_start=False)
@@ -56,7 +57,7 @@ def play_audio(job, cancel, started):
                 # AO can retain its last sample after cancellation or a fault.
                 if was_started:
                     with nidaqmx.Task() as reset:
-                        reset.ao_channels.add_ao_voltage_chan(f'{job.device}/ao0')
+                        reset.ao_channels.add_ao_voltage_chan(f'{job.device}/{job.channel}')
                         reset.write(0.0)
         return
     import sounddevice as sd

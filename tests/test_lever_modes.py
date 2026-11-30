@@ -38,7 +38,7 @@ class Var:
 NAMES = {
     "check_lever_trigger_sample", "evaluate_active_lever_trial",
     "finish_active_lever_trial", "is_lever_release_success",
-    "get_lever_release_reward_count", "apply_imported_parameters",
+    "is_lever_bonus_release", "apply_imported_parameters",
     "select_lever_release_mode",
 }
 RUNTIME = load_methods("pyBEHAVIOR_v8.py", NAMES)
@@ -47,6 +47,7 @@ RUNTIME = load_methods("pyBEHAVIOR_v8.py", NAMES)
 class LeverHarness:
     def __init__(self, mode):
         self.lever_require_release = Var(mode == "bonus")
+        self.lever_bonus_pulses = Var("3")
         self.lever_req_rel_window = Var(mode == "window")
         self.active_high_start_s = 0.0
         self.active_trial_index = 1
@@ -82,7 +83,10 @@ class LeverHarness:
     def get_lever_release_debounce_s(self):
         return 0.05
 
-    def maybe_send_go_reward(self, row, hold_s, start_s=None, reward_count=1):
+    def parse_int(self, var, default):
+        return int(var.get())
+
+    def maybe_send_go_reward(self, row, hold_s, start_s=None, reward_count=1, bonus_release=False):
         if not self.reward_decided:
             self.rewards.append(reward_count)
             self.reward_decided = True
@@ -172,6 +176,7 @@ class LeverModeTests(unittest.TestCase):
         for when in (0, 0.6, 1.2):
             methods["play_next_lever_sound"](app, when)
         self.assertEqual([c.kwargs["sound_id"] for c in app.play_loaded_sound.call_args_list], [10, 11, 12])
+        self.assertTrue(all(c.kwargs["stim_trigger"] for c in app.play_loaded_sound.call_args_list))
 
     def test_test_trials_never_reward_in_any_mode(self):
         methods = load_methods("pyBEHAVIOR_v8.py", {"maybe_send_go_reward"})
@@ -296,6 +301,9 @@ class LeverModeTests(unittest.TestCase):
             ("bonus", 0.75, 0.5, True, 3),
             ("bonus", 1.25, 0.5, True, 3),
             ("bonus", 1.0, 0, True, 3),
+            ("bonus", 1.0, 0, True, 1, 1),
+            ("bonus", 1.0, 0, True, 5, 5),
+            ("bonus", 1.5, 0, True, 0, 5),
             ("bonus", 1.5, 0.5, True, 0),
             ("bonus", 1.5, 0.8, True, 1),
             ("bonus", 1.5, 0, True, 0),
@@ -306,8 +314,8 @@ class LeverModeTests(unittest.TestCase):
             ("window", 1.1, 0.5, True, 0),
             ("window", 1.1, 1, True, 1),
         ]
-        for mode, release, probability, enabled, pulses in cases:
-            with self.subTest(mode=mode, release=release, probability=probability, enabled=enabled):
+        for mode, release, probability, enabled, pulses, *bonus_pulses in cases:
+            with self.subTest(mode=mode, release=release, probability=probability, enabled=enabled, bonus_pulses=bonus_pulses):
                 app = LeverHarness(mode)
                 app.row["TrialType"] = "Lever"
                 app.active_reward_decided = False
@@ -318,6 +326,8 @@ class LeverModeTests(unittest.TestCase):
                 for name in ("maybe_send_go_reward", "get_classic_go_reward_delay_s", "get_reward_output_side"):
                     setattr(app, name, MethodType(methods[name], app))
                 app.evaluate_active_lever_trial(min(1.0, release - 0.001))
+                if bonus_pulses:
+                    app.lever_bonus_pulses.set(str(bonus_pulses[0]))
                 app.release(release)
                 self.assertEqual(app.row["HIT"], int(release >= 0.75))
                 if pulses:

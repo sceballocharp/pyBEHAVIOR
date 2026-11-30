@@ -1,0 +1,9 @@
+sound_id,playback_percent,rms_volts,spl_db,input_clipped,capture_file,bandpass_enabled,bandpass_high_hz
+1,1.0,0.11547062790032764,75.22883063482428,False,sound_0001_playback_1.npz,False,
+1,10.0,0.20430658133013815,80.18504722253388,False,sound_0001_playback_10.npz,False,
+1,25.0,0.25386739588976354,82.07153864973301,False,sound_0001_playback_25.npz,False,
+1,100.0,0.881499418889239,92.88384069343104,False,sound_0001_playback_100.npz,False,
+16,1.0,0.16316236501974465,78.23179992150686,False,sound_0016_playback_1.npz,False,
+16,10.0,0.1120580567854162,74.9682618274188,False,sound_0016_playback_10.npz,False,
+16,25.0,0.16269892409606587,78.20709370714327,False,sound_0016_playback_25.npz,False,
+16,100.0,0.4212934737203728,86.47109471672076,False,sound_0016_playback_100.npz,False,

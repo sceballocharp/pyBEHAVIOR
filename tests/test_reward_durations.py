@@ -14,6 +14,7 @@ class RewardDurationTests(unittest.TestCase):
         sleeper = Mock()
         METHODS.update(time=SimpleNamespace(sleep=sleeper), nidaqmx=None)
         app = SimpleNamespace(
+            connections={"left_reward_output": "port1/line2", "right_reward_output": "port1/line3"},
             pulse_ms=Var("30"), right_pulse_ms=Var("80"),
             parse_float=lambda var, default: float(var.get()),
             reward_task=Mock(), right_reward_task=Mock(),

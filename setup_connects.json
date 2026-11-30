@@ -1,0 +1,58 @@
+{
+  "device": "Dev1",
+  "analog_inputs": [
+    "ai6",
+    "ai5",
+    "ai1",
+    "ai0",
+    "ai4"
+  ],
+  "input_terminal_mode": "RSE",
+  "input_roles_by_channel": {
+    "ai0": ["classic_lick_input", "left_lick_input", "lever_camera_input"],
+    "ai1": ["right_lick_input"],
+    "ai4": ["stim_trigger_input"],
+    "ai5": ["sound_copy_input"],
+    "ai6": ["lever_input", "ir_fork_input"]
+  },
+  "left_reward_output": "port2/line6",
+  "right_reward_output": "port2/line7",
+  "light_trigger_output": "port0/line2",
+  "speaker_output": "ao0",
+  "stim_trigger_output": "port0/line7",
+  
+"task_usage": {
+    "note": "Each physical input is listed once under input_roles_by_channel. AI0 carries the lick signal in Go/No-Go Lick mode, the left lick signal in DMTS Lick mode, or the camera signal in Lever. Check what is plugged into AI0 when switching tasks. The acquisition task opens the configured analog_inputs list, and both valves are available for manual control.",
+    "ClassicGoNoGo": {
+      "ir_fork_input": "IRFork mode: detects trial start and measures time above threshold for scoring.",
+      "classic_lick_input": "Lick mode: counts response-window licks. Trial start is timed.",
+      "left_reward_output": "Automatic GO HIT and eligible GO Pavlov rewards.",
+      "speaker_output": "Audible trial stimulus when sound playback is enabled.",
+      "sound_copy_input": "Records the audio monitor signal.",
+      "light_trigger_output": "Digital trigger when a Braincodec sequence is loaded.",
+      "stim_trigger_output": "Digital marker for each audible trial stimulus and each nonzero Braincodec light stimulus.",
+      "stim_trigger_input": "Records the digital stimulus marker if wired back to this input."
+    },
+    "DMTS": {
+      "ir_fork_input": "IRFork mode: detects trial start and measures fork occupancy for scoring.",
+      "left_lick_input": "Lick mode: scores left responses on Match and NonMatch trials. Also checked when NoLick period is enabled.",
+      "right_lick_input": "Lick mode: scores right-first choices on Match trials and records right licks on NonMatch trials. Also checked when NoLick period is enabled.",
+      "left_reward_output": "Automatic Match HIT and eligible Match Pavlov rewards.",
+      "right_reward_output": "Automatic NonMatch correct-rejection reward in Lick mode.",
+      "speaker_output": "Sample and test audio on sound trials. Also plays the optional NonMatch false-alarm noise.",
+      "sound_copy_input": "Records the audio monitor signal.",
+      "light_trigger_output": "Digital sample and test triggers on Braincodec light trials.",
+      "stim_trigger_output": "Digital marker for both sample and test stimuli on sound or light trials.",
+      "stim_trigger_input": "Records the digital stimulus marker if wired back to this input."
+    },
+    "Lever": {
+      "lever_input": "Detects lever onset, measures hold duration and detects release.",
+      "lever_camera_input": "Records the Lever camera signal for monitoring.",
+      "left_reward_output": "Automatic reward for qualifying holds or releases, according to the selected mode.",
+      "speaker_output": "Plays the Lever clip sequence when enabled and the optional no-release noise.",
+      "sound_copy_input": "Records the audio monitor signal.",
+      "stim_trigger_output": "Digital marker on every clip of the Lever sound sequence.",
+      "stim_trigger_input": "Records the digital stimulus marker if wired back to this input."
+    }
+  }
+}

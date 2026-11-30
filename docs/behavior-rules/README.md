@@ -170,7 +170,7 @@ Reward size then depends on where release happened:
 LeverHoldTime_s - LeverReleaseWindow_s <= hold_s <= LeverHoldTime_s + LeverReleaseWindow_s
 ```
 
-This target window sends three reward pulses total. Releases later than the upper edge still count as HIT but send the normal single reward pulse. The default release window is `0.25` s.
+This target window sends the configured **Bonus pulses** count (`LeverBonusPulses`, default 3). The setting can be edited during acquisition and is read when the release is scored. Releases later than the upper edge and by the sequence cutoff still count as HIT and can earn one pulse at `RewardGo`. The default release window is `0.25` s.
 
 ### Window-Only Release Mode
 

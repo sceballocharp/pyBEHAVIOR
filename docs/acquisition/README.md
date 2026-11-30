@@ -74,7 +74,7 @@ The current code treats:
 - `ai0` as the camera signal during Lever tasks. Lever triggering and reward logic use `ai6`.
 - `ai0` and `ai1` as the default left/right lick channels for tAC, tAC pretraining, and lick-triggered DMTS.
 - `ai5` as `SoundCopy` when available.
-- `ai4` as the recorded stimulus marker. Wire `ao1` to `ai4` to capture the 5 V, 100 ms pulse issued for the first stimulus in a trial.
+- `ai4` as the recorded stimulus marker. Wire the configured digital stimulus output to `ai4` to capture the approximately 100 ms pulse issued for each task sound or light stimulus.
 
 `handle_data()` uses `get_behavior_signal_channel_name()` and `get_behavior_signal_column()` to select the active behavior signal from the channel list. If the selected channel is missing, the code logs a warning and falls back to the first acquired channel.
 

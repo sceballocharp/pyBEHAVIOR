@@ -123,7 +123,7 @@ Main functions:
 - `/acquisition/IRFork/data`
 - `/acquisition/BehaviorSignal/data`
 - `/acquisition/CameraSignal/data` when `CameraSignal.bin` contains recorded samples.
-- `/acquisition/StimTrigger/data` when `StimTrigger.bin` contains recorded AI4 samples. With AO1 wired to AI4, the trace captures the 5 V, 100 ms trial-onset stimulus marker.
+- `/acquisition/StimTrigger/data` when `StimTrigger.bin` contains recorded AI4 samples. With the configured digital output wired to AI4, the trace captures the approximately 100 ms marker for each task sound or light stimulus.
 - `/acquisition/LeftLick/data` when `LeftLick.bin` exists.
 - `/acquisition/RightLick/data` when `RightLick.bin` exists.
 - `/stimulus/presentation/SoundCopy/data`

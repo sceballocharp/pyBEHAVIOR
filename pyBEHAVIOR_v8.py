@@ -2,6 +2,7 @@
 
 import os
 from collections import deque
+from contextlib import contextmanager, nullcontext
 import queue
 import random
 import re
@@ -17,6 +18,7 @@ import statistics
 from gui_validation import EntryValidation
 import socket
 from session_history import SessionHistory
+from rig_connections import load_rig_connections
 from datetime import datetime, timezone
 from tkinter import filedialog, messagebox, ttk
 
@@ -63,7 +65,7 @@ except Exception:
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_SAVE_ROOT = r"\\helix.pasteur.fr\projects\Bathellierlab\User_folders"
-DEFAULT_NI_SCRIPT = os.path.join(APP_DIR, "setup_valves_IRFork.m")
+RIG_CONNECTIONS_PATH = os.path.join(APP_DIR, "setup_connects.json")
 DEFAULT_SOUND_FILE = (
     r"\\helix.pasteur.fr\projects\Bathellierlab\User_folders\Sebastian"
     r"\Sounds\FM_GoNoGo\12-Jan-2026\AllSounds_Corrected.mat"
@@ -85,6 +87,8 @@ else:
 
 class BehaviorAcquisitionApp(tk.Tk):
     def __init__(self):
+        self.connections = load_rig_connections(RIG_CONNECTIONS_PATH)
+        self.active_ni_config_path = RIG_CONNECTIONS_PATH
         super().__init__()
         self.title("pyBEHAVIOR_v8")
         self.fit_initial_window()
@@ -296,7 +300,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             run_setup_left.columnconfigure(col, weight=1, uniform="main_buttons")
         run_setup_right = ttk.Frame(run_setup)
         run_setup_right.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
-        self.ni_script = tk.StringVar(value=DEFAULT_NI_SCRIPT)
+        self.ni_script = tk.StringVar(value=RIG_CONNECTIONS_PATH)
         self.sound_file = tk.StringVar(value=DEFAULT_SOUND_FILE)
         self.simulation_mode = tk.BooleanVar(value=False)
         self.big_button_style = "Big.TButton"
@@ -436,15 +440,15 @@ class BehaviorAcquisitionApp(tk.Tk):
         acquisition_row.grid(row=1, column=0, sticky="ew", pady=(0, 6))
         acq = ttk.LabelFrame(acquisition_row, text="Acquisition")
         acq.grid(row=0, column=0, padx=(0, 6), sticky="nsew")
-        self.device = tk.StringVar(value="Dev1")
-        self.channels = tk.StringVar(value="ai6,ai5,ai1,ai0,ai4")
+        self.device = tk.StringVar(value=self.connections["device"])
+        self.channels = tk.StringVar(value=",".join(self.connections["analog_inputs"]))
         self.plot_camera_signal = tk.BooleanVar(value=True)
         self.plot_stim_trigger = tk.BooleanVar(value=False)
         self.rate_hz = tk.StringVar(value="1000")
         self.window_s = tk.StringVar(value="10")
         self.callback_s = tk.StringVar(value="0.1")
         self.auto_scale = tk.BooleanVar(value=False)
-        self.ai_terminal_config = tk.StringVar(value="RSE")
+        self.ai_terminal_config = tk.StringVar(value=self.connections["input_terminal_mode"])
         self.subtract_baseline = tk.BooleanVar(value=False)
         self.left_y_min = tk.StringVar(value="-1")
         self.left_y_max = tk.StringVar(value="5")
@@ -454,8 +458,8 @@ class BehaviorAcquisitionApp(tk.Tk):
         self._entry(acq, 0, "Channels", self.channels, width=14, row=3)
         self._entry(acq, 0, "Rate Hz", self.rate_hz, width=8, row=1)
         self._entry(acq, 0, "Callback s", self.callback_s, width=8, row=2)
-        self.plot_camera_signal_check = ttk.Checkbutton(acq, text="Plot Camera ai0", variable=self.plot_camera_signal)
-        self.plot_stim_trigger_check = ttk.Checkbutton(acq, text="Plot StimTrigger ai4", variable=self.plot_stim_trigger)
+        self.plot_camera_signal_check = ttk.Checkbutton(acq, text=f"Plot Camera {self.connections['lever_camera_input']}", variable=self.plot_camera_signal)
+        self.plot_stim_trigger_check = ttk.Checkbutton(acq, text=f"Plot StimTrigger {self.connections['stim_trigger_input']}", variable=self.plot_stim_trigger)
         axes = ttk.LabelFrame(acquisition_row, text="Plot axes")
         axes.grid(row=0, column=1, padx=(0, 6), sticky="nsew")
         self._entry(axes, 0, "Window s", self.window_s, width=7, row=0)
@@ -504,8 +508,8 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.punish_no_go_fa = tk.StringVar(value="")
         self.min_lick_count = tk.StringVar(value="")
         self.lick_threshold = tk.StringVar(value="")
-        self.tac_left_channel = tk.StringVar(value="ai0")
-        self.tac_right_channel = tk.StringVar(value="ai1")
+        self.tac_left_channel = tk.StringVar(value=self.connections["left_lick_input"])
+        self.tac_right_channel = tk.StringVar(value=self.connections["right_lick_input"])
         self.tac_left_threshold = tk.StringVar(value="1")
         self.tac_right_threshold = tk.StringVar(value="1")
         self.tac_min_lick_count = tk.StringVar(value="1")
@@ -518,6 +522,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.lever_start_debounce_s = tk.StringVar(value="0.1")
         self.lever_release_debounce_s = tk.StringVar(value="0.05")
         self.lever_release_window_s = tk.StringVar(value="0.25")
+        self.lever_bonus_pulses = tk.StringVar(value="3")
         self.classic_go_sound_id = tk.StringVar(value="1")
         self.classic_nogo_sound_id = tk.StringVar(value="10")
         self.sample_sound_id = tk.StringVar(value="1")
@@ -550,6 +555,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.lever_go_sound_widgets = self._entry(trial, 0, "StartSeq", self.lever_go_sound_id, width=6, row=4)
         self.lever_end_sound_widgets = self._entry(trial, 2, "EndSeq", self.lever_end_sound_id, width=6, row=4)
         self.lever_test_sound_widgets = self._entry(trial, 0, "Test start ID", self.lever_test_sound_id, width=6, row=10)
+        self.lever_bonus_pulses_widgets = self._entry(trial, 2, "Bonus pulses", self.lever_bonus_pulses, width=6, row=10)
         self.lever_go_weight_widgets = self._entry(trial, 0, "GO weight", self.lever_go_weight, width=6, row=5)
         self.lever_test_weight_widgets = self._entry(trial, 2, "Test weight", self.lever_test_weight, width=6, row=5)
         self.lever_start_debounce_widgets = self._entry(trial, 2, "Start debounce s", self.lever_start_debounce_s, width=6, row=7)
@@ -855,6 +861,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.set_widget_pair_visible(self.lever_go_sound_widgets, is_lever, row=4, col=0)
         self.set_widget_pair_visible(self.lever_end_sound_widgets, is_lever, row=4, col=2)
         self.set_widget_pair_visible(self.lever_test_sound_widgets, is_lever, row=10, col=0)
+        self.set_widget_pair_visible(self.lever_bonus_pulses_widgets, is_lever, row=10, col=2)
         self.set_widget_pair_visible(self.lever_go_weight_widgets, is_lever, row=5, col=0)
         self.set_widget_pair_visible(self.lever_test_weight_widgets, is_lever, row=5, col=2)
         self.set_widget_pair_visible(self.lever_start_debounce_widgets, is_lever, row=7, col=2)
@@ -911,9 +918,9 @@ class BehaviorAcquisitionApp(tk.Tk):
     def update_valve_mapping_readouts(self):
         if not hasattr(self, "left_valve_var"):
             return
-        device = self.device.get().strip() or "Dev1"
-        self.left_valve_var.set(f"Left valve: {device}/port2/line6")
-        self.right_valve_var.set(f"Right valve: {device}/port2/line7")
+        device = self.device.get().strip() or self.connections["device"]
+        self.left_valve_var.set(f"Left valve: {device}/{self.connections['left_reward_output']}")
+        self.right_valve_var.set(f"Right valve: {device}/{self.connections['right_reward_output']}")
         self.light_ttl_var.set(f"Light trigger TTL: {self.get_light_ttl_line()}")
 
     def update_health_readouts(self, payload=None):
@@ -954,10 +961,10 @@ class BehaviorAcquisitionApp(tk.Tk):
         channel = self.get_behavior_signal_channel_name()
         if self.uses_dual_lick_channels():
             self.behavior_channel_var.set(
-                f"Behavior signal: left {self.get_tac_left_channel_name()}, right {self.get_tac_right_channel_name()}; SoundCopy ai5"
+                f"Behavior signal: left {self.get_tac_left_channel_name()}, right {self.get_tac_right_channel_name()}; SoundCopy {self.connections['sound_copy_input']}"
             )
         else:
-            self.behavior_channel_var.set(f"Behavior signal: {channel} (IRFork/Lever ai6, Lick ai0; SoundCopy ai5)")
+            self.behavior_channel_var.set(f"Behavior signal: {channel} (Lever {self.connections['lever_input']}, IRFork {self.connections['ir_fork_input']}, Lick {self.connections['classic_lick_input']}; SoundCopy {self.connections['sound_copy_input']})")
         if self.is_tac_pretraining_task():
             rule = (
                 "tAC pretraining: left->right gives left reward, "
@@ -973,16 +980,16 @@ class BehaviorAcquisitionApp(tk.Tk):
             )
         elif self.is_lever_task():
             release = "release within target to target + window" if self.lever_req_rel_window.get() else ("release with bonus" if self.lever_require_release.get() else "reward at hold")
-            rule = f"Lever: start on ai6 crossing; hold {self.get_lever_hold_time_s():g} s, {release}"
+            rule = f"Lever: start on {self.connections['lever_input']} crossing; hold {self.get_lever_hold_time_s():g} s, {release}"
         elif self.is_dmts_task():
             if self.is_lick_trigger():
                 rule = f"DMTS: match first side locks; non-match left < {self.get_min_lick_count()} licks rewards right"
             else:
-                rule = f"DMTS IRFork: response >= {self.parse_float(self.hit_threshold_s, 50):g}% RW on ai6"
+                rule = f"DMTS IRFork: response >= {self.parse_float(self.hit_threshold_s, 50):g}% RW on {self.connections['ir_fork_input']}"
         elif self.is_lick_trigger():
-            rule = f"Classic lick: trial starts after ITI; GO HIT >= {self.get_min_lick_count()} licks on ai0"
+            rule = f"Classic lick: trial starts after ITI; GO HIT >= {self.get_min_lick_count()} licks on {self.connections['classic_lick_input']}"
         else:
-            rule = f"Classic IRFork: trial starts on ai6 crossing; GO HIT >= {self.parse_float(self.hit_threshold_s, 50):g}% RW"
+            rule = f"Classic IRFork: trial starts on {self.connections['ir_fork_input']} crossing; GO HIT >= {self.parse_float(self.hit_threshold_s, 50):g}% RW"
         self.behavior_rule_var.set(rule)
 
     def update_trial_duration(self):
@@ -1013,9 +1020,39 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.status_canvas.itemconfig(self.status_dot, fill=color)
 
     def choose_ni_script(self):
-        path = filedialog.askopenfilename(initialdir=APP_DIR, filetypes=[("MATLAB files", "*.m"), ("All files", "*.*")])
+        path = filedialog.askopenfilename(initialdir=APP_DIR, filetypes=[("NI connections JSON", "*.json")])
         if path:
             self.ni_script.set(path)
+
+    def reload_ni_connections(self):
+        selection = self.ni_script.get().strip()
+        validation = self.__dict__.get("_entry_validation")
+        if validation is not None and validation.model.errors.get("ni_script"):
+            raise ValueError(validation.model.errors["ni_script"])
+        extension = os.path.splitext(selection)[1].lower()
+        legacy_script = extension == ".m"
+        if extension != ".json" and not legacy_script:
+            raise ValueError("Select a .json file in NI script")
+        path = RIG_CONNECTIONS_PATH if legacy_script else os.path.join(APP_DIR, selection)
+        path = os.path.abspath(path)
+        connections = load_rig_connections(path)
+        if os.path.normcase(path) != os.path.normcase(self.active_ni_config_path) or connections != self.connections:
+            self.cancel_reward_train(log_message=False)
+            self.close_tasks()
+            self.connections = connections
+            self.active_ni_config_path = path
+            self.device.set(connections["device"])
+            self.channels.set(",".join(connections["analog_inputs"]))
+            self.ai_terminal_config.set(connections["input_terminal_mode"])
+            self.tac_left_channel.set(connections["left_lick_input"])
+            self.tac_right_channel.set(connections["right_lick_input"])
+            self.plot_camera_signal_check.configure(text=f"Plot Camera {connections['lever_camera_input']}")
+            self.plot_stim_trigger_check.configure(text=f"Plot StimTrigger {connections['stim_trigger_input']}")
+            self.update_behavior_readouts()
+            self.update_valve_mapping_readouts()
+        if legacy_script:
+            self.log("Legacy MATLAB NI script replaced with the default connections JSON.")
+        self.ni_script.set(path)
 
     def choose_sound_file(self):
         path = filedialog.askopenfilename(initialdir=APP_DIR, filetypes=[("MAT files", "*.mat"), ("All files", "*.*")])
@@ -1266,8 +1303,8 @@ class BehaviorAcquisitionApp(tk.Tk):
                 params.setdefault("DMTSMissesBeforeReminder", "5")
                 params.setdefault("DMTSReminderTrials", "3")
                 params.setdefault("DMTSBlankLickTimeout", "0")
-                params.setdefault("TACLeftChannel", "ai0")
-                params.setdefault("TACRightChannel", "ai1")
+                params.setdefault("TACLeftChannel", self.connections["left_lick_input"])
+                params.setdefault("TACRightChannel", self.connections["right_lick_input"])
                 params.setdefault("TACLeftThreshold", params.get("Lickthreshold", "1"))
                 params.setdefault("TACRightThreshold", params.get("Lickthreshold", "1"))
             if "LeverReqRelBonus" not in params and "LeverRequireRelease" in params:
@@ -1278,6 +1315,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             params.setdefault("LeverTestWeight", "0")
             params.setdefault("LeverRewardTestTrials", "0")
             params.setdefault("LeverTestSoundId", "10")
+            params.setdefault("LeverBonusPulses", "3")
             if str(params.get("TaskType", "")).strip().lower() == "lever":
                 params.setdefault("StartSeq", params.get("GoSoundId", "1"))
                 params.setdefault("EndSeq", "6")
@@ -1338,6 +1376,7 @@ class BehaviorAcquisitionApp(tk.Tk):
                 "LeverReleaseDebounce_s": self.lever_release_debounce_s,
                 "LeverReleaseWindow_s": self.lever_release_window_s,
                 "LeverReqRelBonus": self.lever_require_release,
+                "LeverBonusPulses": self.lever_bonus_pulses,
                 "LeverReqRelWindow": self.lever_req_rel_window,
                 "SampleSoundId": self.sample_sound_id,
                 "TestSoundId": self.test_sound_id,
@@ -1441,8 +1480,9 @@ class BehaviorAcquisitionApp(tk.Tk):
             channels = [f"{prefix}{i}" for i in range(first, last + 1)]
         else:
             channels = [item for item in text.replace(";", ",").split(",") if item]
-        if channels and not any(channel.lower() == "ai4" for channel in channels):
-            channels.append("ai4")
+        stim_input = self.connections["stim_trigger_input"]
+        if channels and not any(channel.lower() == stim_input for channel in channels):
+            channels.append(stim_input)
         return channels
 
     def get_channel_index(self, channel_name):
@@ -1453,18 +1493,20 @@ class BehaviorAcquisitionApp(tk.Tk):
         return None
 
     def get_behavior_signal_channel_name(self):
+        if self.is_lever_task():
+            return self.connections["lever_input"]
         if self.uses_dual_lick_channels():
             return self.get_tac_left_channel_name()
-        if self.is_lick_trigger() and not self.is_lever_task():
-            return "ai0"
-        return "ai6"
+        if self.is_lick_trigger():
+            return self.connections["classic_lick_input"]
+        return self.connections["ir_fork_input"]
 
     def get_camera_signal_channel_name(self):
-        return "ai0"
+        return self.connections["lever_camera_input"]
 
     def get_light_ttl_line(self):
-        device = self.device.get().strip() or "Dev1"
-        return f"{device}/port0/line2"
+        device = self.device.get().strip() or self.connections["device"]
+        return f"{device}/{self.connections['light_trigger_output']}"
 
     def get_behavior_signal_column(self, rows=None):
         channel_name = self.get_behavior_signal_channel_name()
@@ -1485,7 +1527,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         if nidaqmx is None:
             return False
 
-        device = self.device.get().strip() or "Dev1"
+        device = self.device.get().strip() or self.connections["device"]
         rate = self.parse_float(self.rate_hz, 1000)
         channels = self.parse_channels()
 
@@ -1501,10 +1543,10 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.reset_stim_trigger_output(device)
 
         self.reward_task = nidaqmx.Task()
-        self.reward_task.do_channels.add_do_chan(f"{device}/port2/line6", line_grouping=LineGrouping.CHAN_PER_LINE)
+        self.reward_task.do_channels.add_do_chan(f"{device}/{self.connections['left_reward_output']}", line_grouping=LineGrouping.CHAN_PER_LINE)
         self.reward_task.write(False)
         self.right_reward_task = nidaqmx.Task()
-        self.right_reward_task.do_channels.add_do_chan(f"{device}/port2/line7", line_grouping=LineGrouping.CHAN_PER_LINE)
+        self.right_reward_task.do_channels.add_do_chan(f"{device}/{self.connections['right_reward_output']}", line_grouping=LineGrouping.CHAN_PER_LINE)
         self.right_reward_task.write(False)
 
         self.log("NI tasks initialized.")
@@ -1563,6 +1605,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.update_idletasks()
 
     def _start_live_session(self):
+        self.reload_ni_connections()
         if self.is_lever_task() and not (
             1 <= self.parse_int(self.lever_go_sound_id, 0) <= self.parse_int(self.lever_end_sound_id, 0)
         ):
@@ -1912,6 +1955,11 @@ class BehaviorAcquisitionApp(tk.Tk):
         return [[x] for x in raw[:count]]
 
     def simulate_data(self, count, rate):
+        channels = self.parse_channels()
+        simulated_inputs = (
+            {self.connections["lever_input"]} if self.is_lever_task()
+            else {self.connections["ir_fork_input"], self.connections["classic_lick_input"]}
+        )
         values = []
         times = []
         for i in range(count):
@@ -1923,8 +1971,7 @@ class BehaviorAcquisitionApp(tk.Tk):
                 self.sim_pulse_end_s = self.sim_next_pulse_start_s + random.uniform(0.1, 2.0)
                 self.sim_next_pulse_start_s += 3.0
             ir = 1.4 if t < self.sim_pulse_end_s else 0.1
-            lick = ir
-            values.append([ir, 0.0, 0.0, lick])
+            values.append([ir if channel in simulated_inputs else 0.0 for channel in channels])
         self.acq_sample_index += count
         return values, times
 
@@ -1949,7 +1996,7 @@ class BehaviorAcquisitionApp(tk.Tk):
 
         window = self.parse_float(self.window_s, 10)
         min_time = self.time_buffer[-1] - window
-        stim_col = self.get_channel_index("ai4")
+        stim_col = self.get_channel_index(self.connections["stim_trigger_input"])
         stim_values = [row[stim_col] for row in rows] if stim_col is not None and stim_col < len(rows[0]) else []
         for sample_s, voltage in zip(times, stim_values):
             high = voltage >= 2.5
@@ -2000,6 +2047,8 @@ class BehaviorAcquisitionApp(tk.Tk):
             traces = [(f"Lever {self.get_behavior_signal_channel_name()}", list(self.data_buffer), "#1f77b4")]
             if camera_values and self.plot_camera_signal.get():
                 traces.append((f"Camera {self.get_camera_signal_channel_name()}", list(self.camera_signal_buffer), "#d62728"))
+            if self.uses_lever_left_lick_channel():
+                traces.append((f"Left lick {self.get_tac_left_channel_name()}", list(self.tac_left_buffer), "#9467bd"))
             plot_payload = (list(self.time_buffer), list(self.data_buffer), traces)
         else:
             plot_payload = (list(self.time_buffer), list(self.data_buffer))
@@ -2012,10 +2061,10 @@ class BehaviorAcquisitionApp(tk.Tk):
     def get_soundcopy_column(self, rows):
         if not rows:
             return None
-        soundcopy_col = self.get_channel_index("ai5")
+        soundcopy_col = self.get_channel_index(self.connections["sound_copy_input"])
         if soundcopy_col is not None and soundcopy_col < len(rows[0]):
             return soundcopy_col
-        if len(rows[0]) < 2 or self.get_channel_index("ai4") == 1:
+        if len(rows[0]) < 2 or self.get_channel_index(self.connections["stim_trigger_input"]) == 1:
             return None
         return 1
 
@@ -2256,11 +2305,14 @@ class BehaviorAcquisitionApp(tk.Tk):
         if self.uses_dual_lick_channels():
             self.left_lick_file = open(os.path.join(self.exp_folder, "LeftLick.bin"), "xb")
             self.right_lick_file = open(os.path.join(self.exp_folder, "RightLick.bin"), "xb")
+        elif self.uses_lever_left_lick_channel():
+            self.left_lick_file = open(os.path.join(self.exp_folder, "LeftLick.bin"), "xb")
+            self.log(f"Writing LeftLick.bin from {self.get_tac_left_channel_name()}: {self.exp_folder}")
         if self.is_lever_task() and self.get_channel_index(self.get_camera_signal_channel_name()) is not None:
             self.camera_signal_file = open(os.path.join(self.exp_folder, "CameraSignal.bin"), "xb")
             self.log(f"Writing CameraSignal.bin: {self.exp_folder}")
         self.soundcopy_file = open(os.path.join(self.exp_folder, "SoundCopy.bin"), "xb")
-        if nidaqmx is not None and not self.simulation_mode.get() and self.get_channel_index("ai4") is not None:
+        if nidaqmx is not None and not self.simulation_mode.get() and self.get_channel_index(self.connections["stim_trigger_input"]) is not None:
             self.stim_trigger_file = open(os.path.join(self.exp_folder, "StimTrigger.bin"), "xb")
             self.log(f"Writing StimTrigger.bin: {self.exp_folder}")
         self.trial_state_file = open(os.path.join(self.exp_folder, "TrialState.bin"), "xb")
@@ -2305,11 +2357,11 @@ class BehaviorAcquisitionApp(tk.Tk):
             "UserName": self.user_name.get(),
             "MouseId": self.mouse_id.get(),
             "ProjectName": self.project_name.get(),
-            "NICard_filename": self.ni_script.get().replace(os.sep, "/"),
+            "NICard_filename": self.active_ni_config_path.replace(os.sep, "/"),
             "Sound_filename": self.sound_file.get().replace(os.sep, "/"),
             "IRForkColumn": self.get_behavior_signal_column() + 1,
             "BehaviorSignalColumn": self.get_behavior_signal_column() + 1,
-            "SoundCopyColumn": (self.get_channel_index("ai5") + 1) if self.get_channel_index("ai5") is not None else 2,
+            "SoundCopyColumn": (self.get_channel_index(self.connections["sound_copy_input"]) + 1) if self.get_channel_index(self.connections["sound_copy_input"]) is not None else 2,
             "BehaviorSignalChannel": self.get_behavior_signal_channel_name(),
             "Channels": self.channels.get(),
             "SimulationMode": int(self.simulation_mode.get()),
@@ -2347,9 +2399,9 @@ class BehaviorAcquisitionApp(tk.Tk):
             "HITThreshold_percent": self.hit_threshold_s.get(),
             "RewardGo": self.reward_go.get(),
             "RewardProb": self.reward_go.get(),
-            "LeftRewardLine": "port2/line6",
-            "RightRewardLine": "port2/line7" if self.uses_dual_lick_channels() else "",
-            "LightTTLLine": "port0/line2",
+            "LeftRewardLine": self.connections["left_reward_output"],
+            "RightRewardLine": self.connections["right_reward_output"] if self.uses_dual_lick_channels() else "",
+            "LightTTLLine": self.connections["light_trigger_output"],
             "Pavlov": self.pavlov.get(),
             "PunishNoGoFA": self.punish_no_go_fa.get(),
             "Minlickcount": self.min_lick_count.get(),
@@ -2359,7 +2411,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             "TACLeftThreshold": self.tac_left_threshold.get(),
             "TACRightThreshold": self.tac_right_threshold.get(),
             "TACMinlickcount": self.tac_min_lick_count.get(),
-            "TACLeftBinary": "LeftLick.bin" if self.uses_dual_lick_channels() else "",
+            "TACLeftBinary": "LeftLick.bin" if self.uses_dual_lick_channels() or self.uses_lever_left_lick_channel() else "",
             "TACRightBinary": "RightLick.bin" if self.uses_dual_lick_channels() else "",
             "LeverThreshold": self.threshold_v.get(),
             "LeverHoldTime_s": self.lever_hold_time_s.get(),
@@ -2367,6 +2419,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             "LeverReleaseDebounce_s": self.lever_release_debounce_s.get(),
             "LeverReleaseWindow_s": self.lever_release_window_s.get(),
             "LeverReqRelBonus": int(self.lever_require_release.get()),
+            "LeverBonusPulses": self.parse_int(self.lever_bonus_pulses, 3),
             "LeverReqRelWindow": int(self.lever_req_rel_window.get()),
             "MaxTrials": self.max_trials.get(),
             "SmartTaskNoGoEmphasisTrials": self.smart_nogo_emphasis_trials.get(),
@@ -2473,6 +2526,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             "LeverReleaseDebounce_s",
             "LeverReleaseWindow_s",
             "LeverReqRelBonus",
+            "LeverBonusPulses",
             "LeverReqRelWindow",
             "MaxTrials",
         )
@@ -2579,6 +2633,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             "lever_release_debounce_s": self.parse_float_value(params["LeverReleaseDebounce_s"], 0.05),
             "lever_release_window_s": self.parse_float_value(params["LeverReleaseWindow_s"], 0.25),
             "lever_require_release": params["LeverReqRelBonus"],
+            "lever_bonus_pulses": params.get("LeverBonusPulses", 3),
             "lever_req_rel_window": params["LeverReqRelWindow"],
             "lever_start_seq": params.get("StartSeq", ""),
             "lever_end_seq": params.get("EndSeq", ""),
@@ -2704,7 +2759,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         if self.braincodec_sequence_loaded:
             self.send_light_trigger_pulse(from_worker=True, stim_trigger=light_stimulus)
         if self.play_sound_on_crossing.get() and sound_id > 0:
-            self.play_loaded_sound(sound_id=sound_id, from_worker=True, start_s=trial_start_s, stim_trigger=not light_stimulus)
+            self.play_loaded_sound(sound_id=sound_id, from_worker=True, start_s=trial_start_s, stim_trigger=True)
         self.last_trigger_time = trial_start_s
         trial_type_id, trial_type = stimulus["trial_type_id"], stimulus["trial_type"]
         light_code = stimulus["light_code"]
@@ -2917,7 +2972,7 @@ class BehaviorAcquisitionApp(tk.Tk):
                 completion_timeout=1.0 if phase == 'test' else 0)
             if phase == 'test':
                 self.extend_dmts_light_timeline(status.get('completion_wait_s', 0), shift_test=True)
-            if not self.send_light_trigger_pulse(from_worker=True, stim_trigger=phase == 'sample'):
+            if not self.send_light_trigger_pulse(from_worker=True, stim_trigger=True):
                 raise RuntimeError('NI light trigger failed')
             return True
         except Exception as exc:
@@ -2958,6 +3013,14 @@ class BehaviorAcquisitionApp(tk.Tk):
 
     def uses_dual_lick_channels(self):
         return self.is_tac_family_task() or (self.is_dmts_task() and self.is_lick_trigger())
+
+    def uses_lever_left_lick_channel(self):
+        return (
+            self.is_lever_task()
+            and self.connections["left_lick_input"] == "ai3"
+            and self.get_tac_left_channel_name().lower() == "ai3"
+            and self.get_channel_index("ai3") is not None
+        )
 
     def is_active_dmts_blank(self):
         return self.active_dmts_sample_sound_id == 0 and self.active_dmts_test_sound_id == 0
@@ -3011,10 +3074,10 @@ class BehaviorAcquisitionApp(tk.Tk):
         return max(1, self.parse_int(self.tac_min_lick_count, 1))
 
     def get_tac_left_channel_name(self):
-        return self.tac_left_channel.get().strip() or "ai0"
+        return self.tac_left_channel.get().strip() or self.connections["left_lick_input"]
 
     def get_tac_right_channel_name(self):
-        return self.tac_right_channel.get().strip() or "ai1"
+        return self.tac_right_channel.get().strip() or self.connections["right_lick_input"]
 
     def get_tac_left_threshold(self):
         return self.parse_float(self.tac_left_threshold, self.parse_float(self.lick_threshold, 1))
@@ -3326,6 +3389,7 @@ class BehaviorAcquisitionApp(tk.Tk):
                         sound_id=self.active_dmts_test_sound_id,
                         from_worker=True,
                         start_s=self.active_dmts_test_sound_time_s,
+                        stim_trigger=True,
                     )
                 self.active_dmts_test_sound_played = True
 
@@ -3623,7 +3687,6 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.active_trial_base_iti_s = iti_s
         self.active_trial_extra_timeout_s = 0.0
         self.active_lever_sound_id = int(self.get_active_trial_row()["sound_id"])
-        self.active_lever_first_sound_id = self.active_lever_sound_id
         # Snapshot the inclusive GO endpoint for this trial.
         self.active_lever_end_sound_id = (
             None if str(self.get_active_trial_row().get("TrialType", "")).endswith("Lever-Test")
@@ -3680,12 +3743,12 @@ class BehaviorAcquisitionApp(tk.Tk):
     def get_lever_release_window_s(self):
         return max(0.0, self.parse_float(self.lever_release_window_s, 0.25))
 
-    def get_lever_release_reward_count(self, hold_s):
+    def is_lever_bonus_release(self, hold_s):
         if self.lever_req_rel_window.get() or not self.is_lever_task() or not self.lever_require_release.get():
-            return 1
+            return False
         target_s = self.get_lever_hold_time_s()
         window_s = self.get_lever_release_window_s()
-        return 3 if target_s - window_s <= hold_s <= target_s + window_s else 1
+        return target_s - window_s <= hold_s <= target_s + window_s
 
     def play_next_lever_sound(self, sample_time_s):
         if not self.play_sound_on_crossing.get():
@@ -3698,9 +3761,8 @@ class BehaviorAcquisitionApp(tk.Tk):
         end_id = self.active_lever_end_sound_id
         duration_s = None
         if end_id is None or sound_id <= end_id:
-            first_sound = sound_id == self.active_lever_first_sound_id
             duration_s = self.play_loaded_sound(
-                sound_id=sound_id, from_worker=True, start_s=sample_time_s, stim_trigger=first_sound
+                sound_id=sound_id, from_worker=True, start_s=sample_time_s, stim_trigger=True
             )
         if duration_s is None:
             self.active_lever_next_sound_time_s = None
@@ -3758,8 +3820,10 @@ class BehaviorAcquisitionApp(tk.Tk):
         row["FA"] = 0
         row["ResultType"] = "HIT" if success else "MISS"
         if success:
-            reward_count = self.get_lever_release_reward_count(hold_s)
-            self.maybe_send_go_reward(row, hold_s, start_s=trial_end_s, reward_count=reward_count)
+            bonus_release = self.is_lever_bonus_release(hold_s)
+            reward_count = max(1, self.parse_int(self.lever_bonus_pulses, 3)) if bonus_release else 1
+            self.maybe_send_go_reward(row, hold_s, start_s=trial_end_s, reward_count=reward_count,
+                                      bonus_release=bonus_release)
         elif no_release and self.dmts_nonmatch_fa_noise.get():
             duration = self.play_fa_noise(from_worker=True, start_s=trial_end_s)
             if duration is not None:
@@ -4055,7 +4119,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.dict_across_trials.setdefault(trial_type, []).append(crossing_duration_s)
         self.trial_crossing_duration_stored.add(trial_number)
 
-    def maybe_send_go_reward(self, row, total_s, start_s=None, reward_count=1):
+    def maybe_send_go_reward(self, row, total_s, start_s=None, reward_count=1, bonus_release=False):
         if self.active_reward_decided:
             return
         self.active_reward_decided = True
@@ -4064,12 +4128,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             return
         reward_count = max(1, int(reward_count))
         reward_probability = min(1.0, max(0.0, self.parse_float(self.reward_go, 1.0)))
-        if (
-            self.is_lever_task()
-            and self.lever_require_release.get()
-            and not self.lever_req_rel_window.get()
-            and reward_count == 3
-        ):
+        if bonus_release:
             # In-window bonus releases are guaranteed; RewardGo gates late releases only.
             reward_probability = 1.0
         draw = random.random()
@@ -4318,7 +4377,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             if (self.reward_task is None or (reward_side == "right" and self.right_reward_task is None)) and nidaqmx is not None:
                 self.setup_tasks()
             task = self.right_reward_task if reward_side == "right" else self.reward_task
-            line_name = "port2/line7" if reward_side == "right" else "port2/line6"
+            line_name = self.connections[f"{reward_side}_reward_output"]
             if task is not None:
                 task.write(True)
                 time.sleep(pulse_s)
@@ -4468,10 +4527,10 @@ class BehaviorAcquisitionApp(tk.Tk):
             path, fs, original = self.load_fa_noise()
             gain = self.get_sound_level_gain() * float(self.fa_noise_level_multiplier.get())
             signal = np.tile(original * gain, 3)
-            device_var = getattr(self, 'device', None)
             simulation_var = getattr(self, 'simulation_mode', None)
             job = AudioJob(signal=signal, rate=fs,
-                           device=device_var.get().strip() if device_var is not None else 'Dev1',
+                           device=self.device.get().strip() or self.connections['device'],
+                           channel=self.connections['speaker_output'],
                            simulation=bool(simulation_var.get()) if simulation_var is not None else False)
             audio = self._ensure_audio_worker()
             row = self.get_active_trial_row() if from_worker else None
@@ -4662,50 +4721,70 @@ class BehaviorAcquisitionApp(tk.Tk):
             self.sound_outputs.pop(0)
 
     def reset_stim_trigger_output(self, device):
+        output = self.connections["stim_trigger_output"]
         with nidaqmx.Task() as task:
-            task.ao_channels.add_ao_voltage_chan(f"{device}/ao1")
-            task.write(0.0)
+            task.do_channels.add_do_chan(f"{device}/{output}", line_grouping=LineGrouping.CHAN_PER_LINE)
+            task.write(False)
+
+    @contextmanager
+    def digital_stim_trigger(self, device, output):
+        with nidaqmx.Task() as task:
+            task.do_channels.add_do_chan(f"{device}/{output}", line_grouping=LineGrouping.CHAN_PER_LINE)
+            task.write(False)
+            errors = []
+
+            def end_pulse():
+                try:
+                    task.write(False)
+                except Exception as exc:
+                    errors.append(exc)
+
+            timer = threading.Timer(0.1, end_pulse)
+            try:
+                task.write(True)
+                timer.start()
+                try:
+                    yield
+                finally:
+                    timer.join()
+            finally:
+                if timer.ident is None or errors:
+                    task.write(False)
+            if errors:
+                raise RuntimeError(f"Could not end stimulus pulse on {device}/{output}") from errors[0]
 
     def play_sound_on_ni(self, signal, fs, stim_trigger=False, on_start=None):
-        device = self.device.get().strip() or "Dev1"
+        device = self.device.get().strip() or self.connections["device"]
         lock = self.__dict__.get("_audio_output_lock")
         if lock is not None and not lock.acquire(blocking=False):
             raise RuntimeError("Audio output is busy; sound was not delayed")
         task = None
-        completed = False
         try:
+            marker_pulse = (
+                self.digital_stim_trigger(device, self.connections["stim_trigger_output"])
+                if stim_trigger else nullcontext()
+            )
+            if signal is None:
+                with marker_pulse:
+                    if on_start is not None:
+                        on_start()
+                return
             task = nidaqmx.Task()
-            values = []
-            if signal is not None:
-                task.ao_channels.add_ao_voltage_chan(f"{device}/ao0")
-                values = signal.tolist() if hasattr(signal, "tolist") else list(signal)
+            task.ao_channels.add_ao_voltage_chan(f"{device}/{self.connections['speaker_output']}")
+            values = signal.tolist() if hasattr(signal, "tolist") else list(signal)
             sample_count = len(values)
-            if stim_trigger:
-                task.ao_channels.add_ao_voltage_chan(f"{device}/ao1")
-                high_samples = round(fs * 0.1)
-                sample_count = max(sample_count, high_samples + 1)
-                marker = [5.0] * high_samples + [0.0] * (sample_count - high_samples)
-                if signal is None:
-                    values = marker
-                else:
-                    values = [values + [0.0] * (sample_count - len(values)), marker]
             task.timing.cfg_samp_clk_timing(fs, sample_mode=AcquisitionType.FINITE, samps_per_chan=sample_count)
             task.write(values, auto_start=False)
-            task.start()
-            if on_start is not None:
-                on_start()
-            task.wait_until_done(timeout=max(2.0, sample_count / fs + 1.0))
-            task.stop()
-            completed = True
+            with marker_pulse:
+                task.start()
+                if on_start is not None:
+                    on_start()
+                task.wait_until_done(timeout=max(2.0, sample_count / fs + 1.0))
+                task.stop()
         finally:
             try:
                 if task is not None:
                     task.close()
-                if stim_trigger and not completed:
-                    try:
-                        self.reset_stim_trigger_output(device)
-                    except Exception as exc:
-                        self.plot_queue.put(("log", f"Could not reset AO1 to 0 V: {exc}"))
             finally:
                 if lock is not None:
                     lock.release()
@@ -4987,7 +5066,7 @@ class BehaviorAcquisitionApp(tk.Tk):
                     unit="volts",
                     starting_time=0.0,
                     rate=rate,
-                    description="Recorded AI4 loopback of the AO1 trial-onset marker.",
+                    description="Recorded loopback of the digital marker for each task stimulus.",
                 )
             )
         camera_trace = self.get_optional_binary_trace("CameraSignal.bin", len(data))
@@ -4999,7 +5078,7 @@ class BehaviorAcquisitionApp(tk.Tk):
                     unit="volts",
                     starting_time=0.0,
                     rate=rate,
-                    description="Continuous Lever camera input from ai0.",
+                    description=f"Continuous Lever camera input from {self.connections['lever_camera_input']}.",
                 )
             )
         left_lick_trace = self.get_optional_binary_trace("LeftLick.bin", len(data))
@@ -5189,6 +5268,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             ("LeverStartDebounce_s", params["LeverStartDebounce_s"]),
             ("LeverReleaseWindow_s", params["LeverReleaseWindow_s"]),
             ("LeverReqRelBonus", params["LeverReqRelBonus"]),
+            ("LeverBonusPulses", params["LeverBonusPulses"]),
             ("LeverReqRelWindow", params["LeverReqRelWindow"]),
             ("SampleSoundId", params["SampleSoundId"]),
             ("TestSoundId", params["TestSoundId"]),
@@ -6347,7 +6427,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             y = next_y
         points.extend((left_pad + plot_width, y))
         self.plot_canvas.create_line(*points, fill=color, width=1, tags=("plot_dynamic",))
-        self.plot_canvas.create_text(left_pad, height - 18, text="StimTrigger ai4", anchor="sw",
+        self.plot_canvas.create_text(left_pad, height - 18, text=f"StimTrigger {self.connections['stim_trigger_input']}", anchor="sw",
                                      fill=color, font=("Segoe UI", 8), tags=("plot_dynamic",))
 
     def draw_dmts_window_markers(self, min_t, max_t, left_pad, top_pad, plot_width, x_axis_y):
