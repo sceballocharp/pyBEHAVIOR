@@ -2618,10 +2618,15 @@
       2
     ],
     "started_at": "2026-11-27T12:18:22+01:00",
-    "stopped_at": null,
-    "status": "running",
+    "stopped_at": "2026-11-27T13:29:07+01:00",
+    "status": "stopped",
     "simulation": false,
-    "trials": 0,
-    "rewards": 0
+    "trials": 346,
+    "rewards": 163,
+    "weights": {
+      "sequence_values": "1 2",
+      "sequence_weights": "0.55 0.45",
+      "smart_nogo_emphasis_trials": 25
+    }
   }
 ]

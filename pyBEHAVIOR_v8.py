@@ -522,6 +522,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.lever_start_debounce_s = tk.StringVar(value="0.1")
         self.lever_release_debounce_s = tk.StringVar(value="0.05")
         self.lever_release_window_s = tk.StringVar(value="0.25")
+        self.lever_bonus_pulses = tk.StringVar(value="3")
         self.classic_go_sound_id = tk.StringVar(value="1")
         self.classic_nogo_sound_id = tk.StringVar(value="10")
         self.sample_sound_id = tk.StringVar(value="1")
@@ -554,6 +555,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.lever_go_sound_widgets = self._entry(trial, 0, "StartSeq", self.lever_go_sound_id, width=6, row=4)
         self.lever_end_sound_widgets = self._entry(trial, 2, "EndSeq", self.lever_end_sound_id, width=6, row=4)
         self.lever_test_sound_widgets = self._entry(trial, 0, "Test start ID", self.lever_test_sound_id, width=6, row=10)
+        self.lever_bonus_pulses_widgets = self._entry(trial, 2, "Bonus pulses", self.lever_bonus_pulses, width=6, row=10)
         self.lever_go_weight_widgets = self._entry(trial, 0, "GO weight", self.lever_go_weight, width=6, row=5)
         self.lever_test_weight_widgets = self._entry(trial, 2, "Test weight", self.lever_test_weight, width=6, row=5)
         self.lever_start_debounce_widgets = self._entry(trial, 2, "Start debounce s", self.lever_start_debounce_s, width=6, row=7)
@@ -859,6 +861,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.set_widget_pair_visible(self.lever_go_sound_widgets, is_lever, row=4, col=0)
         self.set_widget_pair_visible(self.lever_end_sound_widgets, is_lever, row=4, col=2)
         self.set_widget_pair_visible(self.lever_test_sound_widgets, is_lever, row=10, col=0)
+        self.set_widget_pair_visible(self.lever_bonus_pulses_widgets, is_lever, row=10, col=2)
         self.set_widget_pair_visible(self.lever_go_weight_widgets, is_lever, row=5, col=0)
         self.set_widget_pair_visible(self.lever_test_weight_widgets, is_lever, row=5, col=2)
         self.set_widget_pair_visible(self.lever_start_debounce_widgets, is_lever, row=7, col=2)
@@ -1312,6 +1315,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             params.setdefault("LeverTestWeight", "0")
             params.setdefault("LeverRewardTestTrials", "0")
             params.setdefault("LeverTestSoundId", "10")
+            params.setdefault("LeverBonusPulses", "3")
             if str(params.get("TaskType", "")).strip().lower() == "lever":
                 params.setdefault("StartSeq", params.get("GoSoundId", "1"))
                 params.setdefault("EndSeq", "6")
@@ -1372,6 +1376,7 @@ class BehaviorAcquisitionApp(tk.Tk):
                 "LeverReleaseDebounce_s": self.lever_release_debounce_s,
                 "LeverReleaseWindow_s": self.lever_release_window_s,
                 "LeverReqRelBonus": self.lever_require_release,
+                "LeverBonusPulses": self.lever_bonus_pulses,
                 "LeverReqRelWindow": self.lever_req_rel_window,
                 "SampleSoundId": self.sample_sound_id,
                 "TestSoundId": self.test_sound_id,
@@ -2414,6 +2419,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             "LeverReleaseDebounce_s": self.lever_release_debounce_s.get(),
             "LeverReleaseWindow_s": self.lever_release_window_s.get(),
             "LeverReqRelBonus": int(self.lever_require_release.get()),
+            "LeverBonusPulses": self.parse_int(self.lever_bonus_pulses, 3),
             "LeverReqRelWindow": int(self.lever_req_rel_window.get()),
             "MaxTrials": self.max_trials.get(),
             "SmartTaskNoGoEmphasisTrials": self.smart_nogo_emphasis_trials.get(),
@@ -2520,6 +2526,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             "LeverReleaseDebounce_s",
             "LeverReleaseWindow_s",
             "LeverReqRelBonus",
+            "LeverBonusPulses",
             "LeverReqRelWindow",
             "MaxTrials",
         )
@@ -2626,6 +2633,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             "lever_release_debounce_s": self.parse_float_value(params["LeverReleaseDebounce_s"], 0.05),
             "lever_release_window_s": self.parse_float_value(params["LeverReleaseWindow_s"], 0.25),
             "lever_require_release": params["LeverReqRelBonus"],
+            "lever_bonus_pulses": params.get("LeverBonusPulses", 3),
             "lever_req_rel_window": params["LeverReqRelWindow"],
             "lever_start_seq": params.get("StartSeq", ""),
             "lever_end_seq": params.get("EndSeq", ""),
@@ -3735,12 +3743,12 @@ class BehaviorAcquisitionApp(tk.Tk):
     def get_lever_release_window_s(self):
         return max(0.0, self.parse_float(self.lever_release_window_s, 0.25))
 
-    def get_lever_release_reward_count(self, hold_s):
+    def is_lever_bonus_release(self, hold_s):
         if self.lever_req_rel_window.get() or not self.is_lever_task() or not self.lever_require_release.get():
-            return 1
+            return False
         target_s = self.get_lever_hold_time_s()
         window_s = self.get_lever_release_window_s()
-        return 3 if target_s - window_s <= hold_s <= target_s + window_s else 1
+        return target_s - window_s <= hold_s <= target_s + window_s
 
     def play_next_lever_sound(self, sample_time_s):
         if not self.play_sound_on_crossing.get():
@@ -3812,8 +3820,10 @@ class BehaviorAcquisitionApp(tk.Tk):
         row["FA"] = 0
         row["ResultType"] = "HIT" if success else "MISS"
         if success:
-            reward_count = self.get_lever_release_reward_count(hold_s)
-            self.maybe_send_go_reward(row, hold_s, start_s=trial_end_s, reward_count=reward_count)
+            bonus_release = self.is_lever_bonus_release(hold_s)
+            reward_count = max(1, self.parse_int(self.lever_bonus_pulses, 3)) if bonus_release else 1
+            self.maybe_send_go_reward(row, hold_s, start_s=trial_end_s, reward_count=reward_count,
+                                      bonus_release=bonus_release)
         elif no_release and self.dmts_nonmatch_fa_noise.get():
             duration = self.play_fa_noise(from_worker=True, start_s=trial_end_s)
             if duration is not None:
@@ -4109,7 +4119,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.dict_across_trials.setdefault(trial_type, []).append(crossing_duration_s)
         self.trial_crossing_duration_stored.add(trial_number)
 
-    def maybe_send_go_reward(self, row, total_s, start_s=None, reward_count=1):
+    def maybe_send_go_reward(self, row, total_s, start_s=None, reward_count=1, bonus_release=False):
         if self.active_reward_decided:
             return
         self.active_reward_decided = True
@@ -4118,12 +4128,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             return
         reward_count = max(1, int(reward_count))
         reward_probability = min(1.0, max(0.0, self.parse_float(self.reward_go, 1.0)))
-        if (
-            self.is_lever_task()
-            and self.lever_require_release.get()
-            and not self.lever_req_rel_window.get()
-            and reward_count == 3
-        ):
+        if bonus_release:
             # In-window bonus releases are guaranteed; RewardGo gates late releases only.
             reward_probability = 1.0
         draw = random.random()
@@ -5263,6 +5268,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             ("LeverStartDebounce_s", params["LeverStartDebounce_s"]),
             ("LeverReleaseWindow_s", params["LeverReleaseWindow_s"]),
             ("LeverReqRelBonus", params["LeverReqRelBonus"]),
+            ("LeverBonusPulses", params["LeverBonusPulses"]),
             ("LeverReqRelWindow", params["LeverReqRelWindow"]),
             ("SampleSoundId", params["SampleSoundId"]),
             ("TestSoundId", params["TestSoundId"]),

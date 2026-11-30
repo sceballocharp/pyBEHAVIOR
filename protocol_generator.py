@@ -62,6 +62,7 @@ PARAMETERS = [
     Parameter("LeverRewardTestTrials", "Reward Test/Probe Trials", "0", "Lever", "choice", ("0", "1")),
     Parameter("LeverSoundLevel", "Sound level", "1", "Lever", "float"),
     Parameter("LeverReqRelBonus", "Require release + bonus", "0", "Lever", "choice", ("0", "1")),
+    Parameter("LeverBonusPulses", "Bonus pulses", "3", "LeverOutcome", "int"),
     Parameter("LeverReqRelWindow", "Require release within window", "0", "Lever", "choice", ("0", "1")),
     Parameter("LeverHoldTime_s", "Lever hold time s", "1", "LeverTiming", "float"),
     Parameter("LeverStartDebounce_s", "Start debounce s", "0.1", "LeverTiming", "float"),
@@ -429,6 +430,7 @@ class ProtocolGenerator(tk.Tk):
             values["LeverReqRelBonus"] = "0"
         is_lever = values.get("TaskType") == "Lever" or "LeverThreshold" in values
         if is_lever:
+            values.setdefault("LeverBonusPulses", "3")
             values.setdefault("StartSeq", values.get("GoSoundId", "1"))
             values.pop("GoSoundId", None)
             values.setdefault("EndSeq", "6")
@@ -596,6 +598,8 @@ class ProtocolGenerator(tk.Tk):
                     errors.append("Lever starting sound IDs must be positive integers.")
             if self.parse_int("EndSeq", 0) < max(1, self.parse_int("LeverGoSoundId", 0)):
                 errors.append("EndSeq must be a positive sound ID at or after StartSeq.")
+            if self.parse_int("LeverBonusPulses", 0) < 1:
+                errors.append("Bonus pulses must be a positive integer.")
             if self.parse_float("LeverThreshold", 0) <= 0:
                 errors.append("Lever threshold V must be greater than 0.")
             if self.parse_float("LeverHoldTime_s", 0) <= 0:
