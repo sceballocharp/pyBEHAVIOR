@@ -165,7 +165,7 @@ Saved with:
 TaskType=DMTS
 ```
 
-DMTS means delayed match to sample. Trial type `1` is match (same sample/test sound ID); `2` is non-match (different IDs). `DMTSRandomMatchTrials` chooses IDs from `DMTSSoundIds`; otherwise the fixed sound fields are used. In Lick mode, the first side reaching `Minlickcount` on a match trial locks the outcome: left HIT, right FA; neither side gives MISS. Simultaneous qualifying crossings favor left. On non-match trials, left licks below `Minlickcount` give CR; reaching criterion gives FA. Right licks are recorded but do not affect non-match scoring. A Match HIT triggers a left reward attempt immediately when the left side reaches criterion first, and the response window stays open for its full duration. A NonMatch CR triggers a right reward attempt at response-window end plus `RewardDelay_s`. Both use the configured reward probability and require reward output to be enabled. FA trials continue to normal end, then add punishment timeout to the ITI. IRFork mode retains its existing scoring and fork-hold requirement.
+DMTS means delayed match to sample. Trial type `1` is match (same sample/test sound ID); `2` is non-match (different IDs). Audio Match draws and repeats one ID from `DMTSSoundIds` when `DMTSRandomMatchSounds=1`. When the setting is off or the list is empty, audio Match repeats `SampleSoundId`. Audio NonMatch draws from the list when `DMTSRandomMatchTrials=1` and uses the fixed pair when it is off. In Lick mode, the first side reaching `Minlickcount` on a match trial locks the outcome: left HIT, right MISS. If neither side reaches criterion, the trial is also a MISS. Simultaneous qualifying crossings favor left. On non-match trials, left licks below `Minlickcount` give CR; reaching criterion gives FA. Right licks are recorded but do not affect non-match scoring. A Match HIT triggers a left reward attempt immediately when the left side reaches criterion first, and the response window stays open for its full duration. A NonMatch CR triggers a right reward attempt at response-window end plus `RewardDelay_s`. Both use the configured reward probability and require reward output to be enabled. Right-first Match misses and NonMatch false alarms continue to normal end, then add the configured timeout to the ITI. When Punishment WN is enabled, DMTS plays the same cue for misses and false alarms. IRFork mode retains its existing scoring and fork-hold requirement.
 
 With **NoLick period** off (the default), DMTS in Lick mode starts trials automatically after the previous trial ends and its ITI plus any false-alarm timeout have elapsed. The first trial starts on the first acquired sample. No lick or below-threshold reset is required to start a trial; licks count only during the response window after the test sound. With **NoLick period** on, both lick inputs must remain quiet for one second after the ITI and any timeout. The first trial also requires a quiet second. IRFork mode requires its usual reset and rising crossing.
 
@@ -182,7 +182,8 @@ With **NoLick period** off (the default), DMTS in Lick mode starts trials automa
 | `NoGoSoundId` | Non-match trial type | Fixed runtime value `2` for non-match trials. |
 | `SampleSoundId` | Sample sound ID | First/sample sound stimulus. |
 | `TestSoundId` | Test sound ID | Second/test sound stimulus. |
-| `DMTSRandomMatchTrials` | Random DMTS sounds | `0` uses fixed `SampleSoundId`/`TestSoundId`; `1` chooses match and non-match sample/test sounds from `DMTSSoundIds`. |
+| `DMTSRandomMatchTrials` | Random NonMatch sounds | `0` uses fixed `SampleSoundId`/`TestSoundId` and `1` draws from the list. |
+| `DMTSRandomMatchSounds` | Random Match sounds | `0` repeats `SampleSoundId` and `1` draws and repeats one ID from the list. Older protocols default to `1`. |
 | `DMTSSoundIds` | Sound IDs | Sound ID list for randomized DMTS sounds. `1:16` selects IDs from 1 through 16. Match trials use one ID twice; non-match trials use two different IDs. Comma/space lists such as `1,2,5,9` are also accepted. |
 | `SoundLevel` | Sound level | Multiplicative gain for sound playback. |
 | `RandomSeed` | Random seed | Seed for reproducible trial sequence generation. |
@@ -207,7 +208,7 @@ With **NoLick period** off (the default), DMTS in Lick mode starts trials automa
 | `Rewardduration_ms` | Reward duration ms | Water valve/trigger pulse duration in ms. |
 | `RewardProb` | Reward prob | Probability that a correct DMTS response is rewarded, from `0` to `1`. |
 | `HITThreshold_percent` | Threshold of RW for HIT % | Percentage of the response window required for HIT classification. |
-| `Minlickcount` | Min licks | Match: first side reaching this count locks HIT (left) or FA (right). Non-match: left below this count gives CR, otherwise FA; right counts do not affect scoring. |
+| `Minlickcount` | Min licks | Match: first side reaching this count locks HIT (left) or MISS (right). Non-match: left below this count gives CR, otherwise FA; right counts do not affect scoring. |
 | `TACLeftChannel` / `TACRightChannel` | Left/right lick channel | DMTS Lick mode inputs, default `ai0` / `ai1`; both must be in `Channels`. |
 | `TACLeftThreshold` / `TACRightThreshold` | Left/right threshold | Independent lick thresholds in volts, default `1` each. Older `Lickthreshold` imports provide the fallback for both. |
 
@@ -314,7 +315,7 @@ These controls appear in Trial Structure for DMTS, and are saved/imported with p
 
 ### DMTS lick lapse recovery
 
-DMTS in Lick mode automatically detects `DMTSMissesBeforeReminder` consecutive misses among match trials (default 5). Non-match and blank trials do not change this streak; a match HIT or FA resets it. The next `DMTSReminderTrials` trials (default 3) are forced to match, without consuming entries from the normal sequence. Each receives a left Pavlov reward with probability 1 when reward output is enabled, regardless of the normal `Pavlov` value. An existing correct-response reward is not duplicated. Normal sound selection, response windows, reward timing, and ITIs still apply.
+DMTS in Lick mode automatically detects `DMTSMissesBeforeReminder` consecutive misses among match trials (default 5). Non-match and blank trials do not change this streak; a match HIT resets it. The next `DMTSReminderTrials` trials (default 3) are forced to match, without consuming entries from the normal sequence. Each receives a left Pavlov reward with probability 1 when reward output is enabled, regardless of the normal `Pavlov` value. An existing correct-response reward is not duplicated. Normal sound selection, response windows, reward timing, and ITIs still apply.
 
 Engagement means at least one left or right lick during any reminder response window, before its scheduled Pavlov reward. All configured reminder trials complete. If engagement occurred, normal sequencing resumes and the miss streak resets. Otherwise, acquisition stops after the final reminder trial finishes and uses the normal stop/save routine. Reminder trials may extend beyond `MaxTrials` so the reminder block can complete; the limit applies again afterward. This rule resets on each new session and does not apply to IRFork DMTS.
 

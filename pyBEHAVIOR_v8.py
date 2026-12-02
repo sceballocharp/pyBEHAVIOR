@@ -355,6 +355,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.lever_require_release = tk.BooleanVar(value=False)
         self.lever_req_rel_window = tk.BooleanVar(value=False)
         self.dmts_random_match_trials = tk.BooleanVar(value=False)
+        self.dmts_random_match_sounds = tk.BooleanVar(value=True)
         self.lever_reward_test_trials = tk.BooleanVar(value=False)
         self.behavior_channel_var = tk.StringVar(value="")
         self.behavior_rule_var = tk.StringVar(value="")
@@ -396,7 +397,8 @@ class BehaviorAcquisitionApp(tk.Tk):
         seq.grid(row=0, column=0, sticky="ew", pady=(0, 6))
         sequence_options = ttk.Frame(seq)
         sequence_options.grid(row=6, column=0, columnspan=4, sticky="ew", padx=6, pady=4)
-        self.dmts_random_match_check = ttk.Checkbutton(sequence_options, text="Random DMTS sounds", variable=self.dmts_random_match_trials)
+        self.dmts_random_nonmatch_check = ttk.Checkbutton(sequence_options, text="Random NonMatch sounds", variable=self.dmts_random_match_trials)
+        self.dmts_random_match_check = ttk.Checkbutton(sequence_options, text="Random Match sounds", variable=self.dmts_random_match_sounds)
         self.lever_reward_test_check = ttk.Checkbutton(seq, text="Reward Test/Probe Trials", variable=self.lever_reward_test_trials)
         self.sequence_length = tk.StringVar(value="300")
         self.sequence_values = tk.StringVar(value="1 10")
@@ -578,7 +580,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.dmts_misses_widgets = self._entry(trial, 0, "Match misses", self.dmts_misses_before_reminder, width=6, row=15)
         self.dmts_reminders_widgets = self._entry(trial, 2, "Reminder trials", self.dmts_reminder_trials, width=6, row=15)
         self.dmts_blank_timeout_check = ttk.Checkbutton(trial, text="Timeout for licking during blank response window", variable=self.dmts_blank_lick_timeout)
-        self.dmts_nonmatch_fa_noise_check = ttk.Checkbutton(trial, text="NonMatch FA noise", variable=self.dmts_nonmatch_fa_noise)
+        self.dmts_nonmatch_fa_noise_check = ttk.Checkbutton(trial, text="Punishment WN (MISS / FA)", variable=self.dmts_nonmatch_fa_noise)
         self.fa_noise_file_frame = ttk.Frame(trial)
         self.fa_noise_file_frame.columnconfigure(1, weight=1)
         self.fa_noise_file_widgets = self._entry(self.fa_noise_file_frame, 0, 'FA noise file', self.fa_noise_file, width=16)
@@ -592,6 +594,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.task_type.trace_add("write", lambda *_: (self.update_task_parameter_visibility(), self.update_trial_duration(), self.update_behavior_readouts()))
         self.trigger_type.trace_add("write", lambda *_: (self.update_task_parameter_visibility(), self.update_behavior_readouts()))
         self.dmts_random_match_trials.trace_add("write", lambda *_: self.update_task_parameter_visibility())
+        self.dmts_random_match_sounds.trace_add("write", lambda *_: self.update_task_parameter_visibility())
         self.channels.trace_add("write", lambda *_: self.update_behavior_readouts())
         self.device.trace_add("write", lambda *_: self.update_valve_mapping_readouts())
         for var in (
@@ -879,8 +882,10 @@ class BehaviorAcquisitionApp(tk.Tk):
         else:
             self.lever_reward_test_check.grid_remove()
         if is_dmts:
-            self.dmts_random_match_check.grid(row=0, column=1, padx=(8, 0), sticky="w")
+            self.dmts_random_nonmatch_check.grid(row=0, column=1, padx=(8, 0), sticky="w")
+            self.dmts_random_match_check.grid(row=1, column=1, padx=(8, 0), sticky="w")
         else:
+            self.dmts_random_nonmatch_check.grid_remove()
             self.dmts_random_match_check.grid_remove()
         self.set_widget_pair_visible(self.dmts_modality_widgets, is_dmts, row=2, col=0)
         if is_dmts:
@@ -890,17 +895,18 @@ class BehaviorAcquisitionApp(tk.Tk):
             self.dmts_nonmatch_only_sounds_check.grid_remove()
             self.no_lick_period_check.grid_remove()
         if is_lever or is_dmts:
-            self.dmts_nonmatch_fa_noise_check.configure(text="No release noise" if is_lever else "NonMatch FA noise")
-            self.fa_noise_file_widgets[0].configure(text="Noise file" if is_lever else "FA noise file")
+            self.dmts_nonmatch_fa_noise_check.configure(text="No release noise" if is_lever else "Punishment WN (MISS / FA)")
+            self.fa_noise_file_widgets[0].configure(text="Noise file")
             noise_row = 11 if is_lever else 18
             self.dmts_nonmatch_fa_noise_check.grid(row=noise_row, column=0, columnspan=2, padx=6, pady=4, sticky="w")
             self.fa_noise_file_frame.grid(row=noise_row + 1, column=0, columnspan=4, sticky="ew")
         else:
             self.dmts_nonmatch_fa_noise_check.grid_remove()
             self.fa_noise_file_frame.grid_remove()
-        show_fixed_dmts_sounds = is_dmts and not self.dmts_random_match_trials.get()
-        self.set_widget_pair_visible(self.sample_sound_widgets, show_fixed_dmts_sounds, row=10, col=0)
-        self.set_widget_pair_visible(self.test_sound_widgets, show_fixed_dmts_sounds, row=10, col=2)
+        fixed_nonmatch = is_dmts and not self.dmts_random_match_trials.get()
+        fixed_match = is_dmts and not self.dmts_random_match_sounds.get()
+        self.set_widget_pair_visible(self.sample_sound_widgets, fixed_match or fixed_nonmatch, row=10, col=0)
+        self.set_widget_pair_visible(self.test_sound_widgets, fixed_nonmatch, row=10, col=2)
         self.set_widget_pair_visible(self.dmts_fork_grace_widgets, False, row=11, col=0)
         self.set_widget_pair_visible(self.dmts_sound_ids_widgets, is_dmts, row=16, col=0)
         if is_dmts:
@@ -1302,6 +1308,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             if "Rewardduration_ms" in params:
                 params.setdefault("RightRewardduration_ms", params["Rewardduration_ms"])
             if str(params.get("TaskType", "")).lower() == "dmts":
+                params.setdefault("DMTSRandomMatchSounds", "1")
                 params.setdefault("DMTSMissesBeforeReminder", "5")
                 params.setdefault("DMTSReminderTrials", "3")
                 params.setdefault("DMTSBlankLickTimeout", "0")
@@ -1383,6 +1390,7 @@ class BehaviorAcquisitionApp(tk.Tk):
                 "SampleSoundId": self.sample_sound_id,
                 "TestSoundId": self.test_sound_id,
                 "DMTSRandomMatchTrials": self.dmts_random_match_trials,
+                "DMTSRandomMatchSounds": self.dmts_random_match_sounds,
                 "DMTSSoundIds": self.dmts_sound_ids,
                 "DMTSModalityProbabilities": self.dmts_modality_probabilities,
                 "DMTSNonMatchOnlySounds": self.dmts_nonmatch_only_sounds,
@@ -1815,8 +1823,14 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.session_history = SessionHistory(os.path.join(APP_DIR, f'session_history_{socket.gethostname()}.json'))
         try:
             if self.is_dmts_task():
-                sound_ids = (self.parse_dmts_sound_ids() if self.dmts_random_match_trials.get()
-                             else [self.parse_int(self.sample_sound_id, 1), self.parse_int(self.test_sound_id, 1)])
+                random_match = self.dmts_random_match_sounds.get()
+                random_nonmatch = self.dmts_random_match_trials.get()
+                sound_ids = self.parse_dmts_sound_ids() if random_match or random_nonmatch else []
+                has_pool = bool(sound_ids)
+                if not random_match or not has_pool:
+                    sound_ids.extend(self.choose_dmts_trial_sound_ids(1))
+                if not random_nonmatch or not has_pool:
+                    sound_ids.extend(self.choose_dmts_trial_sound_ids(2))
             else:
                 sound_ids = list(self.sound_sequence)
                 sound_ids.extend(stimulus.get('sound_id', 0) for stimulus in self.trial_stimulus_sequence)
@@ -2428,6 +2442,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             "SampleSoundId": self.sample_sound_id.get(),
             "TestSoundId": self.test_sound_id.get(),
             "DMTSRandomMatchTrials": int(self.dmts_random_match_trials.get()),
+            "DMTSRandomMatchSounds": int(self.dmts_random_match_sounds.get()),
             "DMTSSoundIds": self.dmts_sound_ids.get(),
             "DMTSModalityProbabilities": self.dmts_modality_probabilities.get(),
             "DMTSNonMatchOnlySounds": int(self.dmts_nonmatch_only_sounds.get()),
@@ -2483,6 +2498,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             "SampleSoundId",
             "TestSoundId",
             "DMTSRandomMatchTrials",
+            "DMTSRandomMatchSounds",
             "DMTSSoundIds",
             "DMTSStimulusSource",
             "DMTSLightLibrary",
@@ -2622,6 +2638,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             "sample_sound_id": sound_id if self.is_dmts_task() else params["SampleSoundId"],
             "test_sound_id": trial_test_sound_id if self.is_dmts_task() and trial_test_sound_id is not None else params["TestSoundId"],
             "dmts_random_match_trials": params["DMTSRandomMatchTrials"],
+            "dmts_random_match_sounds": params.get("DMTSRandomMatchSounds", 1),
             "dmts_sound_ids": params["DMTSSoundIds"],
             "dmts_misses_before_reminder": params["DMTSMissesBeforeReminder"],
             "dmts_reminder_trials": params["DMTSReminderTrials"],
@@ -3378,7 +3395,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             elif self.active_dmts_low_start_s is not None:
                 low_duration_s = sample_time_s - self.active_dmts_low_start_s
                 if low_duration_s >= self.get_dmts_fork_grace_s():
-                    self.finish_active_dmts_miss(self.active_dmts_low_start_s, "fork event ended before reward decision")
+                    self.finish_active_dmts_miss(self.active_dmts_low_start_s, "fork event ended before reward decision", sample_time_s)
                     return
 
         if self.active_dmts_test_sound_time_s is not None and not self.active_dmts_test_sound_played:
@@ -3464,7 +3481,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             )
             row["lick_count"] = self.active_lick_count
             response_met = (
-                bool(self.active_choice_side)
+                self.active_choice_side == "left"
                 if self.active_dmts_sample_sound_id == self.active_dmts_test_sound_id
                 else self.active_left_lick_count >= self.get_min_lick_count()
             )
@@ -3502,9 +3519,9 @@ class BehaviorAcquisitionApp(tk.Tk):
         fa = bool(not same_sound and response_met)
         if self.is_lick_trigger():
             hit = bool(same_sound and self.active_choice_side == "left")
-            miss = bool(same_sound and not self.active_choice_side)
+            miss = bool(same_sound and not hit)
             cr = bool(not same_sound and not response_met)
-            fa = bool((same_sound and self.active_choice_side == "right") or (not same_sound and response_met))
+            fa = bool(not same_sound and response_met)
         row["HIT"] = int(hit)
         row["MISS"] = int(miss)
         row["CR"] = int(cr)
@@ -3522,16 +3539,8 @@ class BehaviorAcquisitionApp(tk.Tk):
             for outcome in ("HIT", "MISS", "CR", "FA"):
                 row[outcome] = 0
             row["ResultType"] = "BLANK"
-        noise = getattr(self, 'dmts_nonmatch_fa_noise', None)
-        if fa and not same_sound and noise is not None and noise.get():
-            duration = self.play_fa_noise(from_worker=True, start_s=reward_start_s)
-            if duration is not None:
-                metadata = getattr(self, '_last_fa_noise_playback', {})
-                row['punishment_sound_id'] = 0  # Standalone WAV, not a task-bank ID.
-                row['punishment_sound_repeats'] = 3
-                row['punishment_sound_file'] = metadata.get('path', '')
-                row['punishment_sound_gain'] = metadata.get('gain', 0.0)
-                row['punishment_sound_duration_s'] = duration
+        if miss or fa:
+            self.play_dmts_punishment_noise(row, reward_start_s)
         if (hit or (cr and self.is_lick_trigger())) and not self.active_reward_decided:
             measure = float(row.get("lick_count") or self.active_crossing_total_s)
             self.maybe_send_go_reward(row, measure, start_s=reward_start_s)
@@ -3543,7 +3552,20 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.plot_queue.put(("results", None))
         self.plot_queue.put(("log", f"DMTS trial {row['trial']} reached reward period. Same sound={int(same_sound)}. Result={row['ResultType']}."))
 
-    def finish_active_dmts_miss(self, trial_end_s, reason):
+    def play_dmts_punishment_noise(self, row, start_s):
+        noise = getattr(self, 'dmts_nonmatch_fa_noise', None)
+        if noise is None or not noise.get():
+            return
+        duration = self.play_fa_noise(from_worker=True, start_s=start_s)
+        if duration is not None:
+            metadata = getattr(self, '_last_fa_noise_playback', {})
+            row['punishment_sound_id'] = 0  # Standalone WAV, not a task-bank ID.
+            row['punishment_sound_repeats'] = 3
+            row['punishment_sound_file'] = metadata.get('path', '')
+            row['punishment_sound_gain'] = metadata.get('gain', 0.0)
+            row['punishment_sound_duration_s'] = duration
+
+    def finish_active_dmts_miss(self, trial_end_s, reason, decision_time_s):
         row = self.get_active_trial_row()
         if row is None:
             self.clear_active_trial()
@@ -3557,6 +3579,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         row["CR"] = 0
         row["FA"] = 0
         row["ResultType"] = "MISS"
+        self.play_dmts_punishment_noise(row, decision_time_s)
         self.set_trial_end_time(row, trial_end_s)
         self.apply_trial_timeout(row, trial_end_s)
         self.store_trial_crossing_duration(row)
@@ -3572,8 +3595,9 @@ class BehaviorAcquisitionApp(tk.Tk):
     def choose_dmts_trial_sound_ids(self, trial_type_id=1):
         if trial_type_id == 0:
             return 0, 0
-        sound_ids = self.parse_dmts_sound_ids() if self.dmts_random_match_trials.get() else []
         is_nonmatch = int(trial_type_id or 1) == 2
+        randomize = self.dmts_random_match_trials if is_nonmatch else self.dmts_random_match_sounds
+        sound_ids = self.parse_dmts_sound_ids() if randomize.get() else []
         if sound_ids:
             sample_id = random.choice(sound_ids)
             if is_nonmatch:
@@ -4080,11 +4104,15 @@ class BehaviorAcquisitionApp(tk.Tk):
         punish_fa = (
             trial_type.endswith("noGo")
             or trial_type.endswith("DMTS-nonmatch")
-            or (trial_type.endswith("DMTS-match") and row.get("choice_side") in {"left", "right"})
             or trial_type.endswith("tAC-left")
             or trial_type.endswith("tAC-right")
         ) and row["ResultType"] == "FA"
-        if punish_fa or blank_lick_timeout:
+        wrong_match_choice = (
+            trial_type.endswith("DMTS-match")
+            and row["ResultType"] == "MISS"
+            and row.get("choice_side") == "right"
+        )
+        if punish_fa or blank_lick_timeout or wrong_match_choice:
             self.active_trial_extra_timeout_s = self.get_punish_no_go_fa_s()
         else:
             self.active_trial_extra_timeout_s = 0.0
@@ -4094,6 +4122,8 @@ class BehaviorAcquisitionApp(tk.Tk):
         if self.active_trial_extra_timeout_s:
             if blank_lick_timeout:
                 timeout_label = "DMTS blank licking"
+            elif wrong_match_choice:
+                timeout_label = "DMTS right-choice MISS"
             elif "DMTS-" in trial_type:
                 timeout_label = "DMTS FA"
             elif trial_type.endswith("tAC-left") or trial_type.endswith("tAC-right"):
@@ -5275,6 +5305,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             ("SampleSoundId", params["SampleSoundId"]),
             ("TestSoundId", params["TestSoundId"]),
             ("DMTSRandomMatchTrials", params["DMTSRandomMatchTrials"]),
+            ("DMTSRandomMatchSounds", params["DMTSRandomMatchSounds"]),
             ("DMTSSoundIds", params["DMTSSoundIds"]),
             ("DMTSStimulusSource", params["DMTSStimulusSource"]),
             ("DMTSLightLibrary", params["DMTSLightLibrary"]),

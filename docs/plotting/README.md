@@ -135,7 +135,7 @@ Session Overview previews up to 10 planned trials for Classic Go/No-Go and DMTS 
 
 ## Moving performance
 
-The moving-rate panel uses up to 25 completed trials per type. A curve starts at the tenth completed trial of its type. Before then, the legend shows waiting (n/10). At each session trial, the other type carries its previous rate forward. Blanks and unfinished trials are excluded. DMTS uses Match and NonMatch categories, with wrong-choice Match FAs counted against Match performance. Go/No-Go SmartTask uses the same per-type moving rates.
+The moving-rate panel uses up to 25 completed trials per type. A curve starts at the tenth completed trial of its type. Before then, the legend shows waiting (n/10). At each session trial, the other type carries its previous rate forward. Blanks and unfinished trials are excluded. DMTS uses Match and NonMatch categories. Wrong-choice Match trials count as misses. Go/No-Go SmartTask uses the same per-type moving rates.
 
 The Session Overview header places trial and outcome totals alongside session-wide HIT and CR percentages for Go/No-Go, DMTS, and Lever. The trial total includes completed blanks. The rates use HIT/(HIT+MISS) and CR/(CR+FA), with `--` for a missing denominator.
 

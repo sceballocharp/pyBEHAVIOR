@@ -129,7 +129,7 @@ class DMTSProtocolTests(unittest.TestCase):
 
     def test_recovery_settings_round_trip(self):
         app = GeneratorHarness()
-        values = {"DMTSMissesBeforeReminder": "7", "DMTSReminderTrials": "4", "DMTSBlankLickTimeout": "1", "DMTSPunishNoGoFA": "2.5"}
+        values = {"DMTSMissesBeforeReminder": "7", "DMTSReminderTrials": "4", "DMTSBlankLickTimeout": "1", "DMTSPunishNoGoFA": "2.5", "DMTSRandomMatchSounds": "0"}
         for key, value in values.items():
             app.variables[key].set(value)
         with tempfile.TemporaryDirectory() as folder:
@@ -143,9 +143,11 @@ class DMTSProtocolTests(unittest.TestCase):
 
     def test_old_protocol_resets_recovery_settings(self):
         app = GeneratorHarness()
+        app.variables["DMTSRandomMatchSounds"].set("0")
         for key in ("DMTSMissesBeforeReminder", "DMTSReminderTrials", "DMTSBlankLickTimeout"):
             app.variables[key].set("9")
         app.load(Path(pg.APP_DIR) / "protocols/dmts_licks_parameters_matchonly_allsounds.dat")
+        self.assertEqual(app.variables["DMTSRandomMatchSounds"].get(), "1")
         for key, value in (("DMTSMissesBeforeReminder", "5"), ("DMTSReminderTrials", "3"), ("DMTSBlankLickTimeout", "0")):
             self.assertEqual(app.variables[key].get(), value)
 

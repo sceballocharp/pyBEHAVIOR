@@ -3,7 +3,7 @@ import random
 import tempfile
 from pathlib import Path
 from types import MethodType, SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 import unittest
 
 from test_lever_modes import load_methods, Var
@@ -17,6 +17,32 @@ NAMES = {"start_active_dmts_trial", "choose_dmts_trial_sound_ids", "get_reward_p
          "nwb_contract_trial_anchor_s", "nwb_contract_hmcf", "nwb_contract_trial_type"}
 METHODS = load_methods("pyBEHAVIOR_v8.py", NAMES)
 METHODS.update(math=math, random=random)
+
+
+class DMTSSoundSelectionTests(unittest.TestCase):
+    def test_match_draws_from_pool_even_with_random_nonmatch_off(self):
+        sound_pool = [2, 4, 6]
+        app = SimpleNamespace(
+            dmts_random_match_trials=Var(False),
+            dmts_random_match_sounds=Var(True),
+            parse_dmts_sound_ids=Mock(return_value=sound_pool),
+            sample_sound_id=Var("7"),
+            test_sound_id=Var("8"),
+            parse_int=lambda var, default: int(var.get()),
+        )
+        choose_sounds = MethodType(METHODS["choose_dmts_trial_sound_ids"], app)
+        with patch.object(random, "choice", side_effect=[2, 6]) as draw:
+            self.assertEqual(choose_sounds(1), (2, 2))
+            self.assertEqual(choose_sounds(1), (6, 6))
+            self.assertEqual(choose_sounds(2), (7, 8))
+            self.assertEqual(choose_sounds(0), (0, 0))
+        self.assertEqual([call.args[0] for call in draw.call_args_list], [sound_pool, sound_pool])
+        app.dmts_random_match_sounds.set(False)
+        app.dmts_random_match_trials.set(True)
+        with patch.object(random, "choice", side_effect=[2, 4]) as draw:
+            self.assertEqual(choose_sounds(1), (7, 7))
+            draw.assert_not_called()
+            self.assertEqual(choose_sounds(2), (2, 4))
 
 
 class DMTSBlankTests(unittest.TestCase):

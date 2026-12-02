@@ -227,14 +227,14 @@ reward delay
 reward period / final scoring
 ```
 
-Match trials use the same sample and test sound ID. Non-match trials use different IDs. When `DMTSRandomMatchTrials=1`, IDs are chosen from `DMTSSoundIds`.
+With `DMTSRandomMatchSounds=1`, audio Match trials draw one ID from `DMTSSoundIds` on each trial and repeat it for the test. With the setting off or an empty list, audio Match repeats `SampleSoundId`. Older protocols default to random Match selection. Audio NonMatch trials draw two distinct IDs from the list when `DMTSRandomMatchTrials=1`, and use the fixed sample and test IDs when it is off.
 
 ### Response Modes
 
 DMTS can use either:
 
 - IRFork time-above-threshold percentage.
-- Independent left/right lick counts: `TACLeftChannel`/`TACRightChannel` default to `ai0`/`ai1`, with separate `TACLeftThreshold`/`TACRightThreshold` voltages. Counts are never combined. On match trials, the first side to reach `Minlickcount` locks the outcome: left HIT, right FA; neither side reaching criterion gives MISS. Same-sample ties favor left. On non-match trials, left counts below `Minlickcount` throughout the response window give CR; reaching criterion gives FA. Right licks are recorded but do not affect non-match scoring. Upward crossings before the response window do not count, including signals held high into that window.
+- Independent left/right lick counts: `TACLeftChannel`/`TACRightChannel` default to `ai0`/`ai1`, with separate `TACLeftThreshold`/`TACRightThreshold` voltages. Counts are never combined. On match trials, the first side to reach `Minlickcount` locks the outcome: left HIT, right MISS. If neither side reaches criterion, the trial is also a MISS. Same-sample ties favor left. On non-match trials, left counts below `Minlickcount` throughout the response window give CR; reaching criterion gives FA. Right licks are recorded but do not affect non-match scoring. Upward crossings before the response window do not count, including signals held high into that window.
 
 The response window starts after the test stimulus. For IRFork DMTS, a below-threshold spell lasting `DMTSForkGrace_s` aborts an unscored match as MISS. For a non-match, the spell must begin before the test starts to cause an abort.
 
@@ -251,7 +251,7 @@ At the reward-period decision, **IRFork mode** retains these outcomes:
 
 In IRFork mode, a HIT triggers a response-contingent reward attempt when the reward period starts. A non-match FA can add the no-go timeout.
 
-In **Lick mode**, a Match HIT triggers a left reward attempt (`port2/line6`) as soon as the left lick count reaches `Minlickcount` first. The response window stays open for its full duration, and the trial follows its normal end timing. A NonMatch CR triggers a right reward attempt (`port2/line7`) at response-window end plus `RewardDelay_s`, without requiring any right licks. Both rewards use the configured reward probability and require reward output to be enabled. A match trial with a right-first FA still runs to its normal end, as does a non-match left-lick FA. Both FAs add `PunishNoGoFA` to the ITI after normal trial end. Later licks cannot override the first qualifying side on a match trial, but right licks never prevent a subsequent left FA on a non-match trial.
+In **Lick mode**, a Match HIT triggers a left reward attempt (`port2/line6`) as soon as the left lick count reaches `Minlickcount` first. The response window stays open for its full duration, and the trial follows its normal end timing. A NonMatch CR triggers a right reward attempt (`port2/line7`) at response-window end plus `RewardDelay_s`, without requiring any right licks. Both rewards use the configured reward probability and require reward output to be enabled. A right-first Match MISS and a NonMatch FA both run to their normal end and add `PunishNoGoFA` to the ITI. A Match MISS with no qualifying choice uses the regular ITI. When **Punishment WN (MISS / FA)** is enabled, DMTS plays the same white noise for MISS and FA at the outcome decision, including an early IRFork MISS. Later licks cannot override the first qualifying side on a match trial, but right licks never prevent a subsequent left FA on a non-match trial.
 
 In either mode, an eligible match can receive a left Pavlov reward at the start of the reward period if no response-contingent reward has been delivered or scheduled.
 

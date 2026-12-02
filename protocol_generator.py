@@ -77,7 +77,8 @@ PARAMETERS = [
     Parameter("DMTSBlankWeight", "Blank weight (silent)", "0", "DMTS", "float"),
     Parameter("DMTSSampleSoundId", "Sample sound ID", "1", "DMTS", "int"),
     Parameter("DMTSTestSoundId", "Test sound ID", "1", "DMTS", "int"),
-    Parameter("DMTSRandomMatchTrials", "Random DMTS sounds", "1", "DMTS", "choice", ("0", "1")),
+    Parameter("DMTSRandomMatchTrials", "Random NonMatch sounds", "1", "DMTS", "choice", ("0", "1")),
+    Parameter("DMTSRandomMatchSounds", "Random Match sounds", "1", "DMTS", "choice", ("0", "1")),
     Parameter("DMTSSoundIds", "Sound IDs", "1:16", "DMTS"),
     Parameter("DMTSSoundLevel", "Sound level", "1", "DMTS", "float"),
     Parameter("DMTSRandomSeed", "Random seed", "0", "DMTS", "int"),
@@ -440,6 +441,7 @@ class ProtocolGenerator(tk.Tk):
             values.setdefault("LeverTestSoundId", "10")
         is_dmts = values.get("TaskType") == "DMTS" or "DMTSDelay_s" in values
         if is_dmts:
+            values.setdefault("DMTSRandomMatchSounds", "1")
             values.setdefault("BlankWeight", values.get("DMTSBlankWeight", "0"))
             for key, default in (("DMTSMissesBeforeReminder", "5"), ("DMTSReminderTrials", "3"), ("DMTSBlankLickTimeout", "0"), ("DMTSPunishNoGoFA", "1")):
                 values.setdefault(key, values.get("PunishNoGoFA", default) if key == "DMTSPunishNoGoFA" else default)
@@ -956,16 +958,28 @@ class ProtocolGenerator(tk.Tk):
         self.draw_span(margin_left, test_y, scale, test_start, test_end, "#ff7f0e", "test")
         self.draw_span(margin_left, response_y, scale, response_start, response_end, "#2ca02c", "response")
         self.draw_span(margin_left, reward_y, scale, reward_delay_end, reward_end, "#17a589", "reward")
+        sound_pool = self.variables["DMTSSoundIds"].get().strip()
+        sample_id = self.variables["DMTSSampleSoundId"].get()
+        test_id = self.variables["DMTSTestSoundId"].get()
+        match_sounds = (
+            f"draws and repeats one sound from {sound_pool}"
+            if sound_pool and self.variables["DMTSRandomMatchSounds"].get() == "1"
+            else f"repeats sample {sample_id}"
+        )
+        nonmatch_sounds = (
+            f"draws two sounds from {sound_pool}"
+            if sound_pool and self.variables["DMTSRandomMatchTrials"].get() == "1"
+            else f"uses fixed sample {sample_id} and test {test_id}"
+        )
         self.summary_var.set(
             "DMTS: "
-            f"sample sound {self.variables['DMTSSampleSoundId'].get()}, "
             f"ITI after trial {iti:.3g}+{iti_min:.3g}-{iti_max:.3g} s, "
-            f"delay {delay:.3g} s, test sound {self.variables['DMTSTestSoundId'].get()}, "
+            f"delay {delay:.3g} s, "
             f"match/non-match/blank weights "
             f"{self.variables['DMTSMatchWeight'].get()}/{self.variables['DMTSNonMatchWeight'].get()}/{self.variables['DMTSBlankWeight'].get()} (blank is silent), "
-            f"sound pool {self.variables['DMTSSoundIds'].get() or 'fixed IDs'}, "
+            f"Match {match_sounds}, NonMatch {nonmatch_sounds}, "
             + (
-                f"match: first side to {self.variables['DMTSMinlickcount'].get()} licks locks (left HIT/right FA); "
+                f"match: first side to {self.variables['DMTSMinlickcount'].get()} licks locks (left HIT/right MISS); "
                 f"non-match: left below criterion gives CR + right reward; "
                 f"left/right thresholds {self.variables['DMTSLeftThreshold'].get()}/{self.variables['DMTSRightThreshold'].get()} V"
                 if self.variables["TriggerTypeDropDown"].get() == "Lick"

@@ -206,9 +206,9 @@ For layout-only edits, keep these command bindings unchanged.
 - `Resp. hold %` visible for non-lever, non-tAC non-lick trigger.
 - Lever shows hold and debounce settings, `StartSeq`, `EndSeq`, and `Test start ID`.
 - `Require release + bonus` and `Require release within window` checkboxes visible for lever in `Trial Structure`.
-- `Random DMTS sounds` checkbox visible for DMTS.
-- DMTS shows the sound ID list. When **Random DMTS sounds** is off, **Sample Sound ID** and **Test Sound ID** appear in **Trial Structure**. Audio Match trials repeat the sample ID. Audio NonMatch trials use the test ID, or the sample ID plus one if the two IDs are equal.
-- The shared punishment WAV controls appear as **No release noise** and **Noise file** for Lever, and **NonMatch FA noise** and **FA noise file** for DMTS.
+- **Random Match sounds** draws one audio sound from **Sound IDs** per Match trial and repeats it as the test. Turn it off to repeat **Sample Sound ID** on every audio Match.
+- **Random NonMatch sounds** draws different audio sounds from **Sound IDs**. Turn it off to use **Sample Sound ID** and **Test Sound ID**. If the two IDs are equal, the test uses the sample ID plus one.
+- The shared punishment WAV controls appear as **No release noise** and **Noise file** for Lever, and **Punishment WN (MISS / FA)** and **Noise file** for DMTS.
 - Left/right channel and threshold fields appear for tAC, tAC pretraining, and lick-triggered DMTS.
 - tAC choice-lick count is used by normal tAC; tAC pretraining rewards alternating left/right or right/left sequences.
 

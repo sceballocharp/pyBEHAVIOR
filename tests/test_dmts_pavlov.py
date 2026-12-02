@@ -56,11 +56,11 @@ class DMTSPavlovTests(unittest.TestCase):
             app.finish_active_dmts_reward_period(2.5)
             app.send_output_pulse.assert_not_called()
 
-    def test_wrong_choice_still_scores_fa_with_left_pavlov_reward(self):
+    def test_wrong_choice_still_scores_miss_with_left_pavlov_reward(self):
         app, row = pavlov_harness()
         app.record_dmts_lick_choices(["right", "right"])
         app.finish_active_dmts_reward_period(2.5)
-        self.assertEqual(row["ResultType"], "FA")
+        self.assertEqual(row["ResultType"], "MISS")
         app.send_output_pulse.assert_called_once_with(from_worker=True, start_s=2.5)
 
 

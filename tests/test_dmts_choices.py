@@ -9,6 +9,7 @@ from test_lever_modes import load_methods
 NAMES = {
     "get_dmts_lick_crossings", "record_dmts_lick_choices", "update_active_dmts_trial",
     "finish_active_dmts_response", "finish_active_dmts_reward_period",
+    "finish_active_dmts_miss", "play_dmts_punishment_noise",
     "get_reward_output_side", "apply_trial_timeout",
     "is_active_dmts_blank",
 }
@@ -87,12 +88,14 @@ class DMTSChoiceTests(unittest.TestCase):
                     app.maybe_send_go_reward.assert_not_called()
                     app.finish_active_dmts_reward_period(2.5)
                     expected = (
-                        ("HIT" if choice == "left" else "FA" if choice == "right" else "MISS")
+                        ("HIT" if choice == "left" else "MISS")
                         if match else ("FA" if choice == "left" else "CR")
                     )
                     rewarded = expected in {"HIT", "CR"}
                     self.assertEqual(row["ResultType"], expected)
                     self.assertEqual(row["CR"], int(expected == "CR"))
+                    self.assertEqual(row["MISS"], int(expected == "MISS"))
+                    self.assertEqual(row["FA"], int(expected == "FA"))
                     if rewarded:
                         app.maybe_send_go_reward.assert_called_once()
                         self.assertEqual(app.maybe_send_go_reward.call_args.kwargs["start_s"], 2.5)
@@ -100,7 +103,8 @@ class DMTSChoiceTests(unittest.TestCase):
                     else:
                         app.maybe_send_go_reward.assert_not_called()
                     app.apply_trial_timeout(row, 2.54)
-                    self.assertAlmostEqual(app.next_trial_allowed_time_s, 7.54 if expected == "FA" else 4.54)
+                    timeout = expected == "FA" or (match and choice == "right")
+                    self.assertAlmostEqual(app.next_trial_allowed_time_s, 7.54 if timeout else 4.54)
 
     def test_nonmatch_below_criterion_is_cr_despite_right_licks(self):
         app, row = harness(match=False, minimum=3)
@@ -124,7 +128,7 @@ class DMTSChoiceTests(unittest.TestCase):
         app.maybe_send_go_reward.assert_not_called()
 
     def test_match_first_side_locks_without_early_end(self):
-        for first, expected in (("left", "HIT"), ("right", "FA")):
+        for first, expected in (("left", "HIT"), ("right", "MISS")):
             with self.subTest(first=first):
                 app, row = harness()
                 second = "right" if first == "left" else "left"
@@ -182,8 +186,8 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class DMTSFANoiseTests(unittest.TestCase):
-    def test_noise_only_on_enabled_nonmatch_fa_and_only_once(self):
+class DMTSPunishmentNoiseTests(unittest.TestCase):
+    def test_noise_only_on_enabled_miss_or_fa_and_only_once(self):
         for enabled in (False, True):
             for match in (False, True):
                 for response in (False, True):
@@ -197,15 +201,25 @@ class DMTSFANoiseTests(unittest.TestCase):
                         app.active_choice_side = 'right' if match and response else ''
                         app.finish_active_dmts_reward_period(2.5)
                         app.finish_active_dmts_reward_period(2.5)
-                        if enabled and not match and response:
+                        if enabled and (match or response):
                             app.play_fa_noise.assert_called_once_with(from_worker=True, start_s=2.5)
                             app.play_loaded_sound.assert_not_called()
                             self.assertEqual(row['punishment_sound_id'], 0)
                             self.assertEqual(row['punishment_sound_repeats'], 3)
-                            self.assertEqual(row['ResultType'], 'FA')
+                            self.assertEqual(row['ResultType'], 'MISS' if match else 'FA')
                         else:
                             app.play_fa_noise.assert_not_called()
                             app.play_loaded_sound.assert_not_called()
+
+    def test_early_fork_miss_plays_noise_at_decision_time(self):
+        app, row = harness(lick=False)
+        app.dmts_nonmatch_fa_noise = SimpleNamespace(get=lambda: True)
+        app.play_fa_noise = Mock(return_value=0.1)
+        app.end_trial_state_interval = Mock()
+        app.clear_active_trial = Mock()
+        app.finish_active_dmts_miss(0.5, "fork released", 0.6)
+        self.assertEqual(row["ResultType"], "MISS")
+        app.play_fa_noise.assert_called_once_with(from_worker=True, start_s=0.6)
 
     def test_repeats_are_concatenated_for_one_contiguous_playback(self):
         import numpy as np

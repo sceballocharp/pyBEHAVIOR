@@ -123,7 +123,7 @@ When `Write BehaviorSignal.bin` is enabled, `open_behavior_signal_file()` opens:
 
 ## Asynchronous punishment playback
 
-DMTS NonMatch FA noise and Lever No release noise use the same dedicated worker in `audio_worker.py`. No Tk variables/widgets are accessed by that worker; its job contains a waveform, sample rate, device name, and simulation flag captured by the caller. The acquisition loop continues reading inputs while the worker owns its NI AO task (or sounddevice stream). The three repetitions remain one contiguous waveform at the configured relative WN gain.
+DMTS MISS/FA punishment noise and Lever No release noise use the same dedicated worker in `audio_worker.py`. No Tk variables/widgets are accessed by that worker; its job contains a waveform, sample rate, device name, and simulation flag captured by the caller. The acquisition loop continues reading inputs while the worker owns its NI AO task (or sounddevice stream). The three repetitions remain one contiguous waveform at the configured relative WN gain.
 
 A busy flag prevents a new trial from being prepared while punishment is queued or playing. Completion additionally establishes a session-time boundary: older buffered samples cannot trigger a trial that would overlap playback. Existing ITI and timeout rules still apply. Sample/test and manual sound requests are rejected if punishment is busy, rather than silently delayed. The NI sample/test path and audio worker share a nonblocking output lock. Normal sample/test NI playback runs synchronously.
 
