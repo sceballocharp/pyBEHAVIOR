@@ -565,8 +565,8 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.lever_window_check = ttk.Checkbutton(trial, text="Require release within window", variable=self.lever_req_rel_window, command=lambda: self.select_lever_release_mode("window"))
         self.classic_go_sound_widgets = self._entry(trial, 0, "GO Sound ID", self.classic_go_sound_id, width=6, row=7)
         self.classic_nogo_sound_widgets = self._entry(trial, 2, "NoGo Sound ID", self.classic_nogo_sound_id, width=6, row=7)
-        self.sample_sound_widgets = self._entry(trial, 0, "Sample ID", self.sample_sound_id, width=6, row=10)
-        self.test_sound_widgets = self._entry(trial, 2, "Test ID", self.test_sound_id, width=6, row=10)
+        self.sample_sound_widgets = self._entry(trial, 0, "Sample Sound ID", self.sample_sound_id, width=6, row=10)
+        self.test_sound_widgets = self._entry(trial, 2, "Test Sound ID", self.test_sound_id, width=6, row=10)
         self.dmts_fork_grace_widgets = self._entry(trial, 0, "Fork grace s", self.dmts_fork_grace_s, width=6, row=11)
         self.dmts_sound_ids_widgets = self._entry(trial, 0, "Sound IDs", self.dmts_sound_ids, width=16, row=16)
         self.dmts_sound_ids_widgets[1].grid_configure(columnspan=3, sticky="ew")
@@ -591,6 +591,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             var.trace_add("write", lambda *_: self.update_trial_duration())
         self.task_type.trace_add("write", lambda *_: (self.update_task_parameter_visibility(), self.update_trial_duration(), self.update_behavior_readouts()))
         self.trigger_type.trace_add("write", lambda *_: (self.update_task_parameter_visibility(), self.update_behavior_readouts()))
+        self.dmts_random_match_trials.trace_add("write", lambda *_: self.update_task_parameter_visibility())
         self.channels.trace_add("write", lambda *_: self.update_behavior_readouts())
         self.device.trace_add("write", lambda *_: self.update_valve_mapping_readouts())
         for var in (
@@ -897,8 +898,9 @@ class BehaviorAcquisitionApp(tk.Tk):
         else:
             self.dmts_nonmatch_fa_noise_check.grid_remove()
             self.fa_noise_file_frame.grid_remove()
-        self.set_widget_pair_visible(self.sample_sound_widgets, False, row=10, col=0)
-        self.set_widget_pair_visible(self.test_sound_widgets, False, row=10, col=2)
+        show_fixed_dmts_sounds = is_dmts and not self.dmts_random_match_trials.get()
+        self.set_widget_pair_visible(self.sample_sound_widgets, show_fixed_dmts_sounds, row=10, col=0)
+        self.set_widget_pair_visible(self.test_sound_widgets, show_fixed_dmts_sounds, row=10, col=2)
         self.set_widget_pair_visible(self.dmts_fork_grace_widgets, False, row=11, col=0)
         self.set_widget_pair_visible(self.dmts_sound_ids_widgets, is_dmts, row=16, col=0)
         if is_dmts:
