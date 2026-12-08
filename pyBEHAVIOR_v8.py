@@ -6232,8 +6232,9 @@ class BehaviorAcquisitionApp(tk.Tk):
         width = max(520, canvas.winfo_width())
         height = max(320, canvas.winfo_height())
         completed = [row for row in self.trial_rows if row.get("ResultType")]
-        passive_session = any(str(row.get("TrialType", "")).endswith(" Passive") for row in self.trial_rows)
-        if passive_session or (not self.trial_rows and self.is_passive_task()):
+        passive_session = (any(str(row.get("TrialType", "")).endswith(" Passive") for row in self.trial_rows)
+                           or (not self.trial_rows and self.is_passive_task()))
+        if passive_session:
             draw_middle = self._draw_passive_lick_panel
         else:
             draw_middle = self._draw_rate_panel
@@ -6283,7 +6284,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             crossing_bottom = min(height - 160, max(220, int(height * 0.48)))
             self._draw_recent_trial_strip(canvas, completed, left, main_right, recent_top, recent_bottom)
             draw_middle(canvas, completed, left, main_right, rate_top, rate_bottom)
-            if show_upcoming:
+            if show_upcoming and not passive_session:
                 self._draw_upcoming_trials(canvas, left, main_right, height - 126, height - 24)
             self._draw_condition_panel(canvas, completed, condition_left, crossing_left - 24, recent_top, height - 36)
             self._draw_crossing_duration_panel(canvas, crossing_left, width - 24, recent_top, crossing_bottom)
@@ -6303,7 +6304,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         self._draw_recent_trial_strip(canvas, completed, left, right, raster_top, raster_bottom)
 
         draw_middle(canvas, completed, left, right, rate_top, rate_bottom)
-        if show_upcoming:
+        if show_upcoming and not passive_session:
             self._draw_upcoming_trials(canvas, left, right, height - 126, height - 24)
         if condition_left is not None:
             panel_gap = 42
