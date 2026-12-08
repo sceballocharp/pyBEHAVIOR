@@ -1723,37 +1723,53 @@ class BehaviorAcquisitionApp(tk.Tk):
                 self.log("DMTS requires two different lick channels included in Channels.")
                 return
         self.clear_buffers()
+
+        # Passive lick tracking.
         self.passive_lick_onsets.clear()
         self.passive_lick_high = False
         self.passive_lick_recorded_through_s = None
+
+        # Shared acquisition and audio state.
         self.running = True
         self._audio_stopping = False
         self._audio_failure = None
         self._audio_block_until_s = -1e12
+        self.last_trigger_time = -1e12
+        self.last_trial_end_time_s = -1e12
+        self.next_trial_allowed_time_s = -1e12
+
+        # DMTS reminders, lapse handling, and quiet period.
         self.dmts_match_miss_streak = 0
         self.dmts_reminder_remaining = 0
         self.dmts_reminder_engaged = False
         self.dmts_lapse_stop_requested = False
         self.active_dmts_reminder = False
+        self._no_lick_quiet_start_s = None
+
+        # DMTS smart task.
         if getattr(self, "smart_task_active", False):
             self.sequence_values.set("1 2 0")
             self.sequence_weights.set("0.5 0.5 0.0")
             self.pavlov.set("0")
         self.smart_task_active = False
         self.smart_task_pavlov_remaining = 0
+
+        # Go/No-go smart task.
         if getattr(self, '_smart_gonogo_phase', 'idle') != 'idle':
             self.sequence_weights.set('0.5 0.5')
         self._smart_gonogo_phase = 'idle'
         self._smart_gonogo_block_start = 0
+
+        # Trigger edge tracking and Classic fork quiet period.
         self.irfork_was_high = False
         self._classic_fork_low_start_s = None
-        self.last_trigger_time = -1e12
-        self.last_trial_end_time_s = -1e12
-        self.next_trial_allowed_time_s = -1e12
+
+        # Passive trial scheduling.
         if self.is_passive_task():
             self.sequence_weights.set("1 0")
             self.next_trial_allowed_time_s = self.draw_trial_iti_s()
-        self._no_lick_quiet_start_s = None
+
+        # Shared trial counters, recording, and acquisition metrics.
         self.trial_index = 0
         self.acq_start_perf = None
         self.acq_start_wall_time = None
@@ -1782,6 +1798,8 @@ class BehaviorAcquisitionApp(tk.Tk):
                 self.log("Using Braincodec-generated light/sound stimulus sequence for this session.")
             else:
                 self.generate_sequence(log=False)
+
+        # Shared active-trial timing and response state.
         self.active_trial_index = None
         self.active_trial_start_s = None
         self.active_trial_end_s = None
@@ -1789,11 +1807,11 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.active_high_start_s = None
         self.active_crossing_total_s = 0.0
         self.active_lick_count = 0
-        self.active_left_lick_count = 0
-        self.active_right_lick_count = 0
-        self.active_choice_side = ""
-        self.left_lick_was_high = False
-        self.right_lick_was_high = False
+        self.trigger_reset_seen_for_new_trial = False
+        self.active_trial_base_iti_s = 0.0
+        self.active_trial_extra_timeout_s = 0.0
+
+        # Shared reward state.
         self.active_reward_decided = False
         self.active_reward_sent = False
         self.active_pending_reward_due_s = None
@@ -1802,16 +1820,24 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.active_pending_reward_probability = 0.0
         self.active_pending_reward_draw = 0.0
         self.active_pending_reward_side = "left"
-        self.active_trial_base_iti_s = 0.0
-        self.active_trial_extra_timeout_s = 0.0
+
+        # Dual-lick tracking for DMTS, TAC, and TAC pretraining.
+        self.active_left_lick_count = 0
+        self.active_right_lick_count = 0
+        self.active_choice_side = ""
+        self.left_lick_was_high = False
+        self.right_lick_was_high = False
+
+        # Lever trial state.
         self.active_lever_sound_id = 1
         self.active_lever_next_sound_time_s = None
         self.active_lever_low_start_s = None
         self.active_lever_release_armed = False
         self.lever_reset_seen_for_new_trial = False
-        self.trigger_reset_seen_for_new_trial = False
         self.lever_pending_start_s = None
         self.lever_sound_gap_s = 0.5
+
+        # DMTS trial state.
         self.active_dmts_sample_sound_id = 1
         self.active_dmts_test_sound_id = 1
         self.active_dmts_test_sound_time_s = None
@@ -1824,10 +1850,16 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.active_dmts_test_sound_played = False
         self.active_dmts_response_started = False
         self.active_dmts_scored = False
+
+        # TAC pretraining.
         self.tac_pretraining_first_side = ""
         self.tac_pretraining_first_time_s = None
+
+        # Simulated input.
         self.sim_next_pulse_start_s = 0.0
         self.sim_pulse_end_s = -1.0
+
+        # Shared trial display.
         self.current_trial_var.set("0")
         self.last_trial_sound_var.set("")
         self.last_trial_type_var.set("")
