@@ -4,6 +4,8 @@ import tkinter as tk
 from dataclasses import dataclass
 from tkinter import filedialog, messagebox, ttk
 
+from passive_sound import PLAYBACK_MODES, SAMPLE_RATE, get_passive_sound
+
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_NI_SCRIPT = os.path.join(APP_DIR, "setup_connects.json").replace(os.sep, "/")
@@ -54,8 +56,9 @@ PARAMETERS = [
     Parameter("Lickthreshold", "Signal threshold V", "1", "GoNoGoOutcome", "float"),
     Parameter("LeverTaskType", "Task type", "Lever", "Lever"),
     Parameter("LeverThreshold", "Lever threshold V", "1", "Lever", "float"),
-    Parameter("LeverGoSoundId", "StartSeq", "1", "Lever", "int"),
-    Parameter("EndSeq", "EndSeq", "6", "Lever", "int"),
+    Parameter("LeverSoundSequenceMode", "Playback mode", "Cell range", "Lever", "choice", PLAYBACK_MODES),
+    Parameter("LeverGoSoundId", "First cell ID", "1", "Lever", "int"),
+    Parameter("EndSeq", "Last cell ID", "6", "Lever", "int"),
     Parameter("LeverTestSoundId", "Test start sound ID", "10", "Lever", "int"),
     Parameter("LeverGoWeight", "GO weight", "1", "Lever", "float"),
     Parameter("LeverTestWeight", "Test weight", "0", "Lever", "float"),
@@ -70,6 +73,20 @@ PARAMETERS = [
     Parameter("LeverReleaseWindow_s", "Release window s", "0.25", "LeverTiming", "float"),
     Parameter("LeverRewardduration_ms", "Reward duration ms", "40", "LeverOutcome", "float"),
     Parameter("LeverRewardGo", "RewardGo Prob", "1", "LeverOutcome", "float"),
+    Parameter("PassiveTaskType", "Task type", "Passive", "Passive", "choice", ("Passive",)),
+    Parameter("PassiveMaxTrials", "Max trials", "300", "Passive", "int"),
+    Parameter("PassiveSoundSequenceMode", "Playback mode", "Single cell", "Passive", "choice", PLAYBACK_MODES),
+    Parameter("PassiveStartSeq", "Cell ID", "1", "Passive", "int"),
+    Parameter("PassiveEndSeq", "Last cell ID", "6", "Passive", "int"),
+    Parameter("PassiveSoundGap_s", "Sound gap s", "0.5", "Passive", "float"),
+    Parameter("PassiveSounddelay_s", "Sound delay s", "0", "Passive", "float"),
+    Parameter("PassiveRewardDelay_s", "Reward delay s", "0", "Passive", "float"),
+    Parameter("PassiveRewardGo", "RewardGo probability", "0", "Passive", "float"),
+    Parameter("PassiveRewardduration_ms", "Reward duration ms", "40", "Passive", "float"),
+    Parameter("PassiveSoundLevel", "Sound level", "1", "Passive", "float"),
+    Parameter("PassiveITI_s", "ITI s", "2", "Passive", "float"),
+    Parameter("PassiveITIrandMin_s", "ITI random min s", "0", "Passive", "float"),
+    Parameter("PassiveITIrandMax_s", "ITI random max s", "0", "Passive", "float"),
     Parameter("DMTSTaskType", "Task type", "DMTS", "DMTS"),
     Parameter("DMTSMaxTrials", "Max trials", "300", "DMTS", "int"),
     Parameter("DMTSMatchWeight", "Match weight", "0.5", "DMTS", "float"),
@@ -142,7 +159,24 @@ BEHAVIOR_TABS = [
     ("DMTS", ("DMTS", "DMTSTiming", "DMTSOutcome")),
     ("tAC", ("TAC", "TACTiming", "TACOutcome")),
     ("tAC Pretraining", ("TACPre",)),
+    ("Passive", ("Passive",)),
 ]
+PASSIVE_KEYS = {
+    "PassiveTaskType": "TaskType",
+    "PassiveMaxTrials": "MaxTrials",
+    "PassiveStartSeq": "StartSeq",
+    "PassiveSoundSequenceMode": "SoundSequenceMode",
+    "PassiveEndSeq": "EndSeq",
+    "PassiveSoundLevel": "SoundLevel",
+    "PassiveITI_s": "ITI_s",
+    "PassiveITIrandMin_s": "ITIrandMin_s",
+    "PassiveITIrandMax_s": "ITIrandMax_s",
+    "PassiveSounddelay_s": "Sounddelay_s",
+    "PassiveRewardDelay_s": "RewardDelay_s",
+    "PassiveRewardGo": "RewardGo",
+    "PassiveRewardduration_ms": "Rewardduration_ms",
+}
+
 SECTION_LABELS = {
     "GoNoGo": "Task",
     "GoNoGoTiming": "Timing",
@@ -170,9 +204,11 @@ class ProtocolGenerator(tk.Tk):
         self.status_var = tk.StringVar(value="Ready.")
         self.current_path = tk.StringVar(value=os.path.join(APP_DIR, "protocols", "go_nogo_parameters.dat"))
         self._pending_redraw = None
+        self._passive_bank_cache = None
         self._syncing_weight = False
         self._hit_widgets = []
         self._lick_widgets = []
+        self._parameter_widgets = {}
         self._build_ui()
         self._bind_updates()
         self.sync_trial_duration()
@@ -295,6 +331,7 @@ class ProtocolGenerator(tk.Tk):
             state = "readonly" if parameter.key == "TrialDuration_s" else "normal"
             widget = ttk.Entry(parent, textvariable=var, width=25, state=state)
         widget.grid(row=row, column=1, sticky="ew", padx=(4, 6), pady=3)
+        self._parameter_widgets[parameter.key] = label, widget
         if parameter.key in {"NICard_filename", "Sound_filename"}:
             command = self.choose_ni_script if parameter.key == "NICard_filename" else self.choose_sound_file
             ttk.Button(parent, text="Browse", command=command).grid(row=row, column=2, padx=(0, 6), pady=3)
@@ -310,6 +347,10 @@ class ProtocolGenerator(tk.Tk):
                 self.variables[other].set("0")
 
     def _bind_updates(self):
+        for task in ("Lever", "Passive"):
+            self.variables[f"{task}SoundSequenceMode"].trace_add(
+                "write", lambda *_args, task=task: self.update_playback_fields(task))
+            self.update_playback_fields(task)
         for key in ("LeverReqRelBonus", "LeverReqRelWindow"):
             self.variables[key].trace_add("write", lambda *_args, key=key: self.sync_lever_release_mode(key))
         for variable in self.variables.values():
@@ -328,7 +369,9 @@ class ProtocolGenerator(tk.Tk):
         return next(parameter for parameter in PARAMETERS if parameter.key == key)
 
     def on_tab_changed(self):
-        if self.active_behavior() == "Lever":
+        if self.active_behavior() == "Passive":
+            self.current_path.set(os.path.join(APP_DIR, "protocols", "passive_parameters.dat"))
+        elif self.active_behavior() == "Lever":
             self.current_path.set(os.path.join(APP_DIR, "protocols", "lever_parameters.dat"))
         elif self.active_behavior() == "DMTS":
             self.current_path.set(os.path.join(APP_DIR, "protocols", "dmts_parameters.dat"))
@@ -356,7 +399,8 @@ class ProtocolGenerator(tk.Tk):
         self.choose_file("NICard_filename", [("NI connections JSON", "*.json")])
 
     def choose_sound_file(self):
-        self.choose_file("Sound_filename", [("Sound files", "*.mat *.wav"), ("All files", "*.*")])
+        sound_types = "*.mat" if self.active_behavior() == "Passive" else "*.mat *.wav"
+        self.choose_file("Sound_filename", [("Sound files", sound_types), ("All files", "*.*")])
 
     def choose_file(self, key, filetypes):
         path = filedialog.askopenfilename(initialdir=APP_DIR, filetypes=filetypes)
@@ -419,7 +463,21 @@ class ProtocolGenerator(tk.Tk):
         self.update_response_visibility()
         self.status_var.set("Defaults restored.")
 
+    def update_playback_fields(self, task):
+        single = self.variables[f"{task}SoundSequenceMode"].get() == "Single cell"
+        first, last = ("PassiveStartSeq", "PassiveEndSeq") if task == "Passive" else ("LeverGoSoundId", "EndSeq")
+        self._parameter_widgets[first][0].configure(text="Cell ID" if single else "First cell ID")
+        timing_fields = (last, "PassiveSoundGap_s") if task == "Passive" else (last,)
+        for key in timing_fields:
+            for widget in self._parameter_widgets[key]:
+                widget.grid_remove() if single else widget.grid()
+        if task == "Lever":
+            self._parameter_widgets["LeverTestSoundId"][0].configure(
+                text="Test cell ID" if single else "Test start sound ID")
+
     def load_dat(self):
+        from passive_sound import protocol_playback_mode
+
         path = filedialog.askopenfilename(initialdir=os.path.join(APP_DIR, "protocols"), filetypes=[("DAT files", "*.dat"), ("All files", "*.*")])
         if not path:
             return
@@ -455,11 +513,20 @@ class ProtocolGenerator(tk.Tk):
             values.setdefault("TACRightThreshold", values.get("DMTSRightThreshold", legacy_threshold))
         is_tac_pre = values.get("TaskType") in {"tACPretraining", "tAC-pretraining", "tAC_pretraining"}
         is_tac = values.get("TaskType") == "tAC" or (not is_dmts and "TACLeftChannel" in values)
-        self.notebook.select(4 if is_tac_pre else 3 if is_tac else 2 if is_dmts else 1 if is_lever else 0)
+        is_passive = values.get("TaskType", "").strip().lower() == "passive"
+        if is_passive or is_lever:
+            values["SoundSequenceMode"] = protocol_playback_mode(values, passive=is_passive)
+        if is_passive:
+            values.setdefault("EndSeq", values.get("StartSeq", "1"))
+            for field in ("PassiveSoundGap_s", "PassiveSounddelay_s", "PassiveRewardDelay_s",
+                          "PassiveRewardGo", "PassiveRewardduration_ms"):
+                values.setdefault(PASSIVE_KEYS.get(field, field), self.get_parameter(field).default)
+        self.notebook.select(5 if is_passive else 4 if is_tac_pre else 3 if is_tac else 2 if is_dmts else 1 if is_lever else 0)
+        passive_aliases = {key: field for field, key in PASSIVE_KEYS.items()}
         for key, value in values.items():
             if key == "LeverRequireRelease" and "LeverReqRelBonus" in values:
                 continue
-            target = self.alias_for_loaded_key(key, is_lever, is_dmts, is_tac, is_tac_pre)
+            target = passive_aliases.get(key, key) if is_passive else self.alias_for_loaded_key(key, is_lever, is_dmts, is_tac, is_tac_pre)
             if target in self.variables:
                 self.variables[target].set(value)
         self.sync_trial_duration()
@@ -546,6 +613,7 @@ class ProtocolGenerator(tk.Tk):
         if is_lever:
             return {
                 "TaskType": "LeverTaskType",
+                "SoundSequenceMode": "LeverSoundSequenceMode",
                 "GoSoundId": "LeverGoSoundId",
                 "StartSeq": "LeverGoSoundId",
                 "SoundLevel": "LeverSoundLevel",
@@ -579,8 +647,17 @@ class ProtocolGenerator(tk.Tk):
 
     def validate(self):
         errors = []
+        behavior = self.active_behavior()
+        single = False
+        if behavior in {"Lever", "Passive"}:
+            mode = self.variables[f"{behavior}SoundSequenceMode"].get()
+            single = mode == "Single cell"
+            if mode not in PLAYBACK_MODES:
+                errors.append("Choose Single cell or Cell range.")
         trigger = self.variables["TriggerTypeDropDown"].get()
         for parameter in self.active_parameters():
+            if single and parameter.key in {"EndSeq", "PassiveEndSeq", "PassiveSoundGap_s"}:
+                continue
             if parameter.key in {"HITThreshold_percent", "DMTSHITThreshold_percent"} and trigger != "IRFork":
                 continue
             if parameter.key in {"Minlickcount", "Lickthreshold", "DMTSMinlickcount", "DMTSLeftThreshold", "DMTSRightThreshold", "DMTSLeftChannel", "DMTSRightChannel"} and trigger != "Lick":
@@ -589,6 +666,32 @@ class ProtocolGenerator(tk.Tk):
                 errors.append(f"{parameter.label} must be numeric.")
             if parameter.kind == "int" and self.parse_int(parameter.key, None) is None:
                 errors.append(f"{parameter.label} must be an integer.")
+        if self.active_behavior() == "Passive":
+            first = self.parse_int("PassiveStartSeq", 0)
+            last = first if single else self.parse_int("PassiveEndSeq", 0)
+            if not 1 <= first <= last:
+                errors.append("Passive requires positive sound IDs with StartSeq <= EndSeq.")
+            if self.parse_int("PassiveMaxTrials", -1) < 0:
+                errors.append("Max trials must be nonnegative (0 for unlimited).")
+            sound_gap = self.parse_float("PassiveSoundGap_s", float("nan"))
+            if not single and (not math.isfinite(sound_gap) or sound_gap < 0):
+                errors.append("Sound gap must be a finite, nonnegative number of seconds.")
+            for key in ("PassiveSounddelay_s", "PassiveRewardDelay_s", "PassiveRewardduration_ms"):
+                value = self.parse_float(key, float("nan"))
+                if not math.isfinite(value) or value < 0:
+                    errors.append(f"{self.get_parameter(key).label} must be finite and nonnegative.")
+            if not 0 <= self.parse_float("PassiveRewardGo", float("nan")) <= 1:
+                errors.append("RewardGo must be between 0 and 1.")
+            for key in ("PassiveITI_s", "PassiveITIrandMin_s", "PassiveSoundLevel"):
+                value = self.parse_float(key, float("nan"))
+                if not math.isfinite(value) or value < 0:
+                    errors.append(f"Check {self.get_parameter(key).label}.")
+            iti_max = self.parse_float("PassiveITIrandMax_s", float("nan"))
+            if not math.isfinite(iti_max) or iti_max < self.parse_float("PassiveITIrandMin_s", 0):
+                errors.append("ITI random max must be at least ITI random min.")
+            if not self.variables["Sound_filename"].get().strip().lower().endswith(".mat"):
+                errors.append("Choose a sound bank in a .mat file.")
+            return errors
         if self.active_behavior() == "Lever":
             weights = [self.parse_float(key, None) for key in ("LeverGoWeight", "LeverTestWeight")]
             if any(w is None or not math.isfinite(w) or w < 0 for w in weights):
@@ -598,7 +701,7 @@ class ProtocolGenerator(tk.Tk):
             for key in ("LeverGoSoundId", "LeverTestSoundId"):
                 if self.parse_int(key, 0) < 1:
                     errors.append("Lever starting sound IDs must be positive integers.")
-            if self.parse_int("EndSeq", 0) < max(1, self.parse_int("LeverGoSoundId", 0)):
+            if not single and self.parse_int("EndSeq", 0) < max(1, self.parse_int("LeverGoSoundId", 0)):
                 errors.append("EndSeq must be a positive sound ID at or after StartSeq.")
             if self.parse_int("LeverBonusPulses", 0) < 1:
                 errors.append("Bonus pulses must be a positive integer.")
@@ -741,7 +844,9 @@ class ProtocolGenerator(tk.Tk):
     def redraw_preview(self):
         self._pending_redraw = None
         self.canvas.delete("all")
-        if self.active_behavior() == "Lever":
+        if self.active_behavior() == "Passive":
+            self.draw_passive_preview()
+        elif self.active_behavior() == "Lever":
             self.draw_lever_preview()
         elif self.active_behavior() == "DMTS":
             self.draw_dmts_preview()
@@ -751,6 +856,144 @@ class ProtocolGenerator(tk.Tk):
             self.draw_tac_pretraining_preview()
         else:
             self.draw_go_nogo_preview()
+
+    def load_passive_preview_bank(self, path):
+        from scipy.io import loadmat
+
+        stat = os.stat(path)
+        key = (os.path.abspath(path), stat.st_mtime_ns, stat.st_size)
+        if self._passive_bank_cache is None or self._passive_bank_cache[0] != key:
+            bank = loadmat(path, squeeze_me=True, struct_as_record=False, variable_names=["Sound"])
+            if "Sound" not in bank:
+                raise ValueError("The MAT file has no Sound variable.")
+            self._passive_bank_cache = key, bank["Sound"]
+        return self._passive_bank_cache[1]
+
+    def draw_passive_preview(self):
+        canvas = self.canvas
+        path = self.variables["Sound_filename"].get().strip()
+        first = self.parse_int("PassiveStartSeq", 0)
+        single = self.variables["PassiveSoundSequenceMode"].get() == "Single cell"
+        last = first if single else self.parse_int("PassiveEndSeq", 0)
+        delay = self.parse_float("PassiveSounddelay_s", math.nan)
+        gap = 0 if single else self.parse_float("PassiveSoundGap_s", math.nan)
+        gain = self.parse_float("PassiveSoundLevel", math.nan)
+        iti = self.parse_float("PassiveITI_s", math.nan)
+        iti_min = self.parse_float("PassiveITIrandMin_s", math.nan)
+        iti_max = self.parse_float("PassiveITIrandMax_s", math.nan)
+        reward_delay = self.parse_float("PassiveRewardDelay_s", math.nan)
+        reward_width = self.parse_float("PassiveRewardduration_ms", math.nan) / 1000
+        reward_probability = self.parse_float("PassiveRewardGo", math.nan)
+        try:
+            if not path.lower().endswith(".mat"):
+                raise ValueError("Choose a .mat sound file to preview the sequence.")
+            if not 1 <= first <= last:
+                raise ValueError("Enter positive sound IDs with StartSeq ≤ EndSeq.")
+            if any(not math.isfinite(value) or value < 0 for value in (delay, gap, gain)):
+                raise ValueError("Check the sound delay, gap and level.")
+            if (any(not math.isfinite(value) or value < 0 for value in (iti, iti_min, iti_max))
+                    or iti_min > iti_max):
+                raise ValueError("Check the ITI and its random range.")
+            if (any(not math.isfinite(value) or value < 0 for value in (reward_delay, reward_width))
+                    or not 0 <= reward_probability <= 1):
+                raise ValueError("Check the reward delay, pulse duration and RewardGo.")
+            import numpy as np
+
+            bank = self.load_passive_preview_bank(path)
+            sounds = []
+            peak = 0.0
+            onset = delay
+            for sound_id in range(first, last + 1):
+                try:
+                    waveform = get_passive_sound(bank, sound_id)
+                except (IndexError, TypeError, ValueError):
+                    raise ValueError(f"Sound {sound_id} could not be read from the selected MAT file.") from None
+                if not waveform.size or not np.isfinite(waveform).all():
+                    raise ValueError(f"Sound {sound_id} has empty or invalid samples.")
+                offset = onset + waveform.size / SAMPLE_RATE
+                sounds.append((sound_id, onset, offset, waveform))
+                peak = max(peak, float(np.max(np.abs(waveform))))
+                onset = offset + gap
+            iti_length = iti + iti_max
+            sound_end = sounds[-1][2]
+            reward_end = reward_delay + reward_width if reward_probability else 0
+            trial_end = max(sound_end, reward_end)
+            cycle_length = iti_length + trial_end
+            if not math.isfinite(cycle_length) or not math.isfinite(peak * gain):
+                raise ValueError("The selected timing or sound level is too large to plot.")
+        except Exception as exc:
+            canvas.create_text(20, 32, anchor="nw", text=str(exc),
+                               width=max(160, canvas.winfo_width() - 40))
+            self.summary_var.set("")
+            return
+
+        left, right = 100, max(210, canvas.winfo_width() - 24)
+        iti_y = 32
+        top, bottom = 100, max(155, canvas.winfo_height() - 113)
+        middle = (top + bottom) / 2
+        reward_y, axis_y = bottom + 32, bottom + 58
+        scale = (right - left) / cycle_length
+        trial_x = left + iti_length * scale
+
+        for label, y in (("ITI", iti_y), ("Sound", top - 19), ("Reward valve", reward_y)):
+            canvas.create_text(left - 8, y, text=label, anchor="e", fill="#334155")
+        for y in (iti_y, reward_y):
+            canvas.create_line(left, y, right, y, fill="#cbd5e1")
+        canvas.create_line(trial_x, iti_y - 15, trial_x, axis_y, fill="#94a3b8", dash=(4, 3))
+        canvas.create_text(trial_x, iti_y - 17, text="Trial start", anchor="s", fill="#475569")
+        min_iti_x = trial_x - (iti + iti_min) * scale
+        if iti_max > iti_min:
+            canvas.create_rectangle(left, iti_y - 7, min_iti_x, iti_y + 7, fill="#cbd5e1", outline="")
+        if iti + iti_min > 0:
+            canvas.create_rectangle(min_iti_x, iti_y - 7, trial_x, iti_y + 7, fill="#64748b", outline="")
+        if reward_probability:
+            reward_x = trial_x + reward_delay * scale
+            pulse_start_x = min(reward_x, right - 2)
+            pulse_end_x = min(right, max(pulse_start_x + 2, trial_x + reward_end * scale))
+            canvas.create_rectangle(pulse_start_x, reward_y - 8, pulse_end_x, reward_y + 8,
+                                    fill="#15803d" if reward_probability == 1 else "#86efac", outline="")
+        else:
+            canvas.create_text(trial_x + 4, reward_y - 9, text="Off", anchor="sw", fill="#475569")
+
+        output_peak = peak * gain
+        amplitude_scale = (bottom - top) / 2 if output_peak else 0
+        canvas.create_line(left, middle, right, middle, fill="#94a3b8")
+        canvas.create_line(left, top, left, bottom, fill="#94a3b8")
+        levels = ((output_peak, top), (0, middle), (-output_peak, bottom)) if output_peak else ((0, middle),)
+        for value, y in levels:
+            canvas.create_text(left - 8, y, text=f"{value:.3g} V", anchor="e", fill="#475569")
+        canvas.create_line(left, axis_y, right, axis_y, fill="#94a3b8")
+        for tick in range(5):
+            x = left + (right - left) * tick / 4
+            canvas.create_line(x, axis_y, x, axis_y + 5, fill="#94a3b8")
+            tick_s = cycle_length * tick / 4 - iti_length
+            canvas.create_text(x, axis_y + 17, text=f"{tick_s:.3g}", fill="#475569")
+        canvas.create_text((left + right) / 2, axis_y + 38, text="Time from trial start (s)", fill="#475569")
+
+        label_right = left
+        for sound_id, start, end, waveform in sounds:
+            x0, x1 = trial_x + start * scale, trial_x + end * scale
+            canvas.create_line(x0, top, x0, bottom, fill="#cbd5e1", dash=(2, 4))
+            label = str(sound_id)
+            label_width = 10 + 7 * len(label)
+            if x0 >= label_right:
+                canvas.create_text(x0 + 2, top - 15, anchor="w", text=label, fill="#1e3a8a")
+                label_right = x0 + label_width
+            # Keep each pixel bin's extremes so short peaks survive downsampling.
+            columns = min(waveform.size, max(1, math.ceil(x1 - x0)))
+            edges = np.linspace(0, waveform.size, columns + 1, dtype=int)
+            minima = np.minimum.reduceat(waveform, edges[:-1])
+            maxima = np.maximum.reduceat(waveform, edges[:-1])
+            for index, (low, high) in enumerate(zip(minima, maxima)):
+                x = x0 + (index + 0.5) * (x1 - x0) / columns
+                y0 = middle - (high / (peak or 1)) * amplitude_scale
+                y1 = middle - (low / (peak or 1)) * amplitude_scale
+                canvas.create_line(x, y0, x, max(y0 + 1, y1), fill="#1d4ed8")
+        iti_text = f"{iti + iti_min:g}–{iti_length:g} s" if iti_min != iti_max else f"{iti_length:g} s"
+        reward_text = (f"{reward_probability:.0%} at {reward_delay:g} s ({reward_width * 1000:g} ms)"
+                       if reward_probability else "off")
+        cells = f"Cell {first}" if single else f"Cells {first}–{last}"
+        self.summary_var.set(f"ITI {iti_text}  •  {cells}, end {sound_end:.3g} s  •  Reward {reward_text}")
 
     def draw_go_nogo_preview(self):
         canvas = self.canvas
@@ -831,7 +1074,10 @@ class ProtocolGenerator(tk.Tk):
             summary += ", reward on release after target hold"
         else:
             summary += " before reward"
-        summary += ". GO trials close at the end of the EndSeq clip. Test trials start at Test sound ID."
+        if self.variables["LeverSoundSequenceMode"].get() == "Single cell":
+            summary += ". GO and Test each select one cell."
+        else:
+            summary += ". GO trials close at the last cell. Test trials start at the Test start sound ID."
         self.summary_var.set(summary)
 
     def draw_tac_pretraining_preview(self):
@@ -1139,6 +1385,7 @@ def write_dat(path, values, parameters):
     aliases = {
         "LeverTaskType": "TaskType",
         "LeverGoSoundId": "StartSeq",
+        "LeverSoundSequenceMode": "SoundSequenceMode",
         "LeverSoundLevel": "SoundLevel",
         "LeverRewardduration_ms": "Rewardduration_ms",
         "LeverRewardGo": "RewardGo",
@@ -1204,11 +1451,20 @@ def write_dat(path, values, parameters):
                 continue
             if parameter.key in {"Minlickcount", "Lickthreshold", "DMTSMinlickcount", "DMTSLeftThreshold", "DMTSRightThreshold", "DMTSLeftChannel", "DMTSRightChannel"} and values.get("TriggerTypeDropDown") != "Lick":
                 continue
-            key = aliases.get(parameter.key, parameter.key)
+            key = PASSIVE_KEYS.get(parameter.key, aliases.get(parameter.key, parameter.key))
             value = values.get(parameter.key, parameter.default)
+            if key == "EndSeq":
+                if parameter.key == "EndSeq" and values.get("LeverSoundSequenceMode") == "Single cell":
+                    value = values.get("LeverGoSoundId", "1")
+                elif parameter.key == "PassiveEndSeq" and values.get("PassiveSoundSequenceMode", "Single cell") == "Single cell":
+                    value = values.get("PassiveStartSeq", "1")
+            if key == "PassiveSoundGap_s" and values.get("PassiveSoundSequenceMode", "Single cell") == "Single cell":
+                value = "0"
             if values.get("TACTaskType") == "tAC" and key == "TriggerTypeDropDown":
                 value = "Lick"
             if values.get("TACPreTaskType") == "tACPretraining" and key == "TriggerTypeDropDown":
+                value = "Lick"
+            if values.get("PassiveTaskType") == "Passive" and key == "TriggerTypeDropDown":
                 value = "Lick"
             if key in {"NICard_filename", "Sound_filename"}:
                 value = value.replace("\\", "/")
@@ -1216,6 +1472,9 @@ def write_dat(path, values, parameters):
         if values.get("DMTSTaskType") == "DMTS":
             handle.write("GoSoundId=1\n")
             handle.write("NoGoSoundId=2\n")
+        if values.get("PassiveTaskType") == "Passive":
+            handle.write("GoWeight=1\n")
+            handle.write("NoGoWeight=0\n")
         if values.get("TACPreTaskType") == "tACPretraining":
             handle.write("GoSoundId=0\n")
             handle.write("NoGoSoundId=0\n")

@@ -195,6 +195,8 @@ Examples:
 
 For layout-only edits, keep these command bindings unchanged.
 
+Set **Save root**, **User**, **Project**, and **Mouse** in the **Session** panel before starting. **Stop** exports automatically when **NWB** is selected. **Save NWB** exports manually from saved binary data. See [Saving Data](../saving-data/README.md).
+
 ## Current Dynamic Visibility Rules
 
 `update_task_parameter_visibility()` currently handles:

@@ -22,7 +22,7 @@ The compact user-facing parameter table is in `pyBEHAVIOR_v8_parameters.md`.
 | `get_current_parameters()` | Collects the current GUI/runtime parameter state into a dictionary. |
 | `write_parameters_dat()` | Writes the session-level `parameters.dat` file at session start. |
 | `create_trial()` | Captures trial and parameter rows for `TrialLog.csv` and `Parameters.csv`. |
-| `build_nwb_contract_parameters()` | Adds parameters to NWB/HDF5 export metadata. |
+| `build_nwb_contract_parameters()` | Builds the string key/value rows for the NWB `Parameters` table. |
 
 ## Protocol Generator Pipeline
 

@@ -99,13 +99,16 @@ The margin is not a hard timing guarantee. Validate sample/test order, train
 duration and delay on the hardware before animal sessions. A completed
 presentation is a driver confirmation, not an optical measurement.
 
-Trials CSV and NWB `/intervals/trials` include `sample_light_id`, `test_light_id`,
+The trial CSV and NWB trial tables include `sample_light_id`, `test_light_id`,
 `dmts_light_trial_id`, `dmts_light_fingerprint`, `dmts_light_confirmed` and
 `dmts_light_error`. Actual sound-ID fields are zero in LED trials. The stimulus
 library is also saved in parameters. The runner writes a downloadable JSONL log
 with config, prepared pairs and presentation start/completion events. Early
 fork-aborted trials can have a sample only and confirmation zero, consistent
 with the existing DMTS fork rules.
+In PyNWB, open `nwb.trials` for valid intervals and
+`nwb.scratch["TrialsWithoutIntervals"]` for rows without valid intervals when
+that table is present.
 
 DMTS also writes a companion CSV with the same session filename. Each sample
 and test has a separate block containing trial number/ID, stimulus name, LED

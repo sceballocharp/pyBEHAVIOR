@@ -2,6 +2,7 @@
 
 import os
 from collections import deque
+from bisect import bisect_left
 from contextlib import contextmanager, nullcontext
 import queue
 import random
@@ -56,7 +57,10 @@ except Exception:
     h5py = None
 
 try:
-    from pynwb import NWBFile, NWBHDF5IO, TimeSeries
+    from hdmf.common import DynamicTable, VectorData
+    from pynwb import NWBFile, NWBHDF5IO, TimeSeries, validate
+    from pynwb.epoch import TimeIntervals
+    from pynwb.file import Subject
 except Exception:
     NWBFile = None
     NWBHDF5IO = None
@@ -64,7 +68,7 @@ except Exception:
 
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_SAVE_ROOT = r"\\helix.pasteur.fr\projects\Bathellierlab\User_folders"
+DEFAULT_SAVE_ROOT = r"\\helix.pasteur.fr\projects\Bathellierlab\Data\Behavior"
 RIG_CONNECTIONS_PATH = os.path.join(APP_DIR, "setup_connects.json")
 DEFAULT_SOUND_FILE = (
     r"\\helix.pasteur.fr\projects\Bathellierlab\User_folders\Sebastian"
@@ -120,6 +124,9 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.trial_state_intervals = []
         self.dmts_plot_windows = []
         self.full_trigger_pulses = []
+        self.passive_lick_onsets = []
+        self.passive_lick_high = False
+        self.passive_lick_recorded_through_s = None
         self.full_sound_outputs = []
         self.behavior_signal_file = None
         self.camera_signal_file = None
@@ -148,6 +155,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.braincodec_sequence_loaded = False
         self.trial_index = 0
         self.acq_start_perf = None
+        self.acq_start_wall_time = None
         self.acq_sample_index = 0
         self.last_behavior_channel_warning = ""
         self.trial_log_path = ""
@@ -186,6 +194,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.trigger_reset_seen_for_new_trial = False
         self.lever_pending_start_s = None
         self.lever_sound_gap_s = 0.5
+        self.passive_sound_gap_s = 0.5
         self.active_dmts_sample_sound_id = 1
         self.active_dmts_test_sound_id = 1
         self.active_dmts_test_sound_time_s = None
@@ -369,7 +378,11 @@ class BehaviorAcquisitionApp(tk.Tk):
             trig.columnconfigure(column, weight=1)
             group.grid(row=0, column=column, sticky="nsew", padx=6, pady=6)
         ttk.Label(trigger_group, text="Trigger").grid(row=0, column=0, padx=6, pady=4, sticky="w")
-        ttk.Combobox(trigger_group, textvariable=self.trigger_type, values=("IRFork", "Lick", "None"), width=9, state="readonly").grid(row=0, column=1, padx=6, pady=4, sticky="w")
+        self.trigger_selector = ttk.Combobox(
+            trigger_group, textvariable=self.trigger_type, values=("IRFork", "Lick", "None"),
+            width=9, state="readonly",
+        )
+        self.trigger_selector.grid(row=0, column=1, padx=6, pady=4, sticky="w")
         self._entry(trigger_group, 0, "Threshold V", self.threshold_v, width=6, row=1)
         ttk.Checkbutton(trigger_group, text="Write BehaviorSignal.bin", variable=self.write_behavior_signal_bin).grid(row=2, column=0, columnspan=2, padx=6, pady=4, sticky="w")
         ttk.Checkbutton(rewards, text="Trigger reward", variable=self.trigger_output_on_crossing).grid(row=0, column=0, columnspan=3, padx=6, pady=4, sticky="w")
@@ -446,6 +459,8 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.channels = tk.StringVar(value=",".join(self.connections["analog_inputs"]))
         self.plot_camera_signal = tk.BooleanVar(value=True)
         self.plot_stim_trigger = tk.BooleanVar(value=False)
+        self.plot_passive_stim_trigger = tk.BooleanVar(value=True)
+        self.plot_soundcopy = tk.BooleanVar(value=True)
         self.rate_hz = tk.StringVar(value="1000")
         self.window_s = tk.StringVar(value="10")
         self.callback_s = tk.StringVar(value="0.1")
@@ -462,6 +477,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         self._entry(acq, 0, "Callback s", self.callback_s, width=8, row=2)
         self.plot_camera_signal_check = ttk.Checkbutton(acq, text=f"Plot Camera {self.connections['lever_camera_input']}", variable=self.plot_camera_signal)
         self.plot_stim_trigger_check = ttk.Checkbutton(acq, text=f"Plot StimTrigger {self.connections['stim_trigger_input']}", variable=self.plot_stim_trigger)
+        self.plot_soundcopy_check = ttk.Checkbutton(acq, text="Plot SoundCopy", variable=self.plot_soundcopy)
         axes = ttk.LabelFrame(acquisition_row, text="Plot axes")
         axes.grid(row=0, column=1, padx=(0, 6), sticky="nsew")
         self._entry(axes, 0, "Window s", self.window_s, width=7, row=0)
@@ -518,6 +534,8 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.lever_hold_time_s = tk.StringVar(value="1")
         self.lever_go_sound_id = tk.StringVar(value="1")
         self.lever_end_sound_id = tk.StringVar(value="6")
+        self.sound_sequence_mode = tk.StringVar(value="Cell range")
+        self.passive_sound_gap = tk.StringVar(value="0.5")
         self.lever_test_sound_id = tk.StringVar(value="10")
         self.lever_go_weight = tk.StringVar(value="1")
         self.lever_test_weight = tk.StringVar(value="0")
@@ -556,6 +574,12 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.lever_hold_widgets = self._entry(trial, 0, "Lever hold s", self.lever_hold_time_s, width=6, row=7)
         self.lever_go_sound_widgets = self._entry(trial, 0, "StartSeq", self.lever_go_sound_id, width=6, row=4)
         self.lever_end_sound_widgets = self._entry(trial, 2, "EndSeq", self.lever_end_sound_id, width=6, row=4)
+        self.sound_sequence_mode_widgets = (
+            ttk.Label(trial, text="Playback mode"),
+            ttk.Combobox(trial, textvariable=self.sound_sequence_mode, values=("Single cell", "Cell range"),
+                         state="readonly", width=11),
+        )
+        self.passive_sound_gap_widgets = self._entry(trial, 0, "Sound gap s", self.passive_sound_gap, width=6, row=5)
         self.lever_test_sound_widgets = self._entry(trial, 0, "Test start ID", self.lever_test_sound_id, width=6, row=10)
         self.lever_bonus_pulses_widgets = self._entry(trial, 2, "Bonus pulses", self.lever_bonus_pulses, width=6, row=10)
         self.lever_go_weight_widgets = self._entry(trial, 0, "GO weight", self.lever_go_weight, width=6, row=5)
@@ -591,7 +615,8 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.no_lick_period_check = ttk.Checkbutton(trial, text="NoLick period", variable=self.no_lick_period)
         for var in (self.sound_delay_s, self.delay_s, self.sound_duration_s, self.response_window_s, self.reward_delay_s, self.pulse_ms, self.right_pulse_ms):
             var.trace_add("write", lambda *_: self.update_trial_duration())
-        self.task_type.trace_add("write", lambda *_: (self.update_task_parameter_visibility(), self.update_trial_duration(), self.update_behavior_readouts()))
+        self.task_type.trace_add("write", self.on_task_type_changed)
+        self.sound_sequence_mode.trace_add("write", lambda *_: self.update_task_parameter_visibility())
         self.trigger_type.trace_add("write", lambda *_: (self.update_task_parameter_visibility(), self.update_behavior_readouts()))
         self.dmts_random_match_trials.trace_add("write", lambda *_: self.update_task_parameter_visibility())
         self.dmts_random_match_sounds.trace_add("write", lambda *_: self.update_task_parameter_visibility())
@@ -695,9 +720,8 @@ class BehaviorAcquisitionApp(tk.Tk):
     def get_braincodec_health_scan_download_dir(self):
         try:
             date_folder = datetime.now().strftime("%Y%m%d")
-            user_folder = os.path.join(self.save_root.get(), self.user_name.get())
-            behavior_folder = os.path.join(user_folder, "behavior_data")
-            mouse_folder = os.path.join(behavior_folder, "M" + self.mouse_id.get())
+            project_folder = self.get_project_folder(self.get_project_folder_name())
+            mouse_folder = os.path.join(project_folder, "M" + self.mouse_id.get())
             health_scan_folder = os.path.join(mouse_folder, "health_scans", date_folder)
             os.makedirs(health_scan_folder, exist_ok=True)
             return health_scan_folder
@@ -798,7 +822,7 @@ class BehaviorAcquisitionApp(tk.Tk):
     def sync_classic_sound_ids(self, from_fields=False):
         if self.__dict__.get('_importing_protocol', False) or getattr(self, '_syncing_classic_sound_ids', False):
             return
-        if self.is_lever_task() or self.is_dmts_task() or self.is_tac_family_task():
+        if self.is_lever_task() or self.is_dmts_task() or self.is_tac_family_task() or self.is_passive_task():
             return
         self._syncing_classic_sound_ids = True
         try:
@@ -814,6 +838,23 @@ class BehaviorAcquisitionApp(tk.Tk):
         finally:
             self._syncing_classic_sound_ids = False
 
+    def on_task_type_changed(self, *_):
+        is_passive = self.is_passive_task()
+        previous_weights = self.__dict__.get("_pre_passive_sequence_weights")
+        if is_passive:
+            if previous_weights is None:
+                self._pre_passive_sequence_weights = self.sequence_weights.get()
+                self.sequence_weights.set("1 0")
+            self.trigger_type.set("Lick")
+        elif previous_weights is not None:
+            self._pre_passive_sequence_weights = None
+            self.sequence_weights.set(previous_weights)
+        self.sound_sequence_mode.set("Single cell" if is_passive else "Cell range")
+        self.trigger_selector.configure(state="disabled" if is_passive else "readonly")
+        self.update_task_parameter_visibility()
+        self.update_trial_duration()
+        self.update_behavior_readouts()
+
     def update_task_parameter_visibility(self):
         if not hasattr(self, "lever_hold_widgets"):
             return
@@ -826,12 +867,22 @@ class BehaviorAcquisitionApp(tk.Tk):
         is_tac = self.is_tac_task()
         is_tac_pretraining = self.is_tac_pretraining_task()
         is_tac_family = self.is_tac_family_task()
+        is_passive = self.is_passive_task()
         is_lick = self.is_lick_trigger()
-        is_classic = not is_lever and not is_dmts and not is_tac_family
-        if is_lever or is_classic:
+        is_classic = not (is_lever or is_dmts or is_tac_family or is_passive)
+        if is_lever or is_classic or is_passive:
+            stim_input = self.connections["stim_trigger_input"]
+            self.plot_stim_trigger_check.configure(
+                text=f"Plot StimTrigger{' copy' if is_passive else ''} {stim_input}",
+                variable=self.plot_passive_stim_trigger if is_passive else self.plot_stim_trigger,
+            )
             self.plot_stim_trigger_check.grid(row=5, column=0, columnspan=2, padx=6, pady=4, sticky="w")
         else:
             self.plot_stim_trigger_check.grid_remove()
+        if is_passive:
+            self.plot_soundcopy_check.grid(row=6, column=0, columnspan=2, padx=6, pady=4, sticky="w")
+        else:
+            self.plot_soundcopy_check.grid_remove()
         if hasattr(self, 'sequence_values_widgets'):
             if is_dmts:
                 values_label, weights_label = 'Codes: Match / Non-match / Blank', 'Weights: Match / Non-match / Blank'
@@ -852,18 +903,24 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.set_widget_pair_visible(self.iti_widgets, not is_tac_pretraining, row=2, col=2 if is_dmts else 0)
         self.set_widget_pair_visible(self.iti_rand_min_widgets, not is_tac_pretraining, row=3 if is_dmts else 2, col=0 if is_dmts else 2)
         self.set_widget_pair_visible(self.iti_rand_max_widgets, not is_tac_pretraining, row=3, col=2 if is_dmts else 0)
-        self.set_widget_pair_visible(self.trial_duration_widgets, not is_tac_pretraining, row=2 if is_dmts else 3, col=0 if is_dmts else 2)
-        self.set_widget_pair_visible(self.response_window_widgets, not is_lever and not is_tac_pretraining, row=4, col=0)
-        self.set_widget_pair_visible(self.reward_delay_widgets, not is_lever and not is_tac_pretraining, row=4, col=2)
-        self.set_widget_pair_visible(self.sound_delay_widgets, is_classic, row=5, col=0)
+        self.set_widget_pair_visible(self.trial_duration_widgets, not (is_tac_pretraining or is_passive), row=2 if is_dmts else 3, col=0 if is_dmts else 2)
+        self.set_widget_pair_visible(self.response_window_widgets, not (is_lever or is_tac_pretraining or is_passive), row=4, col=0)
+        self.set_widget_pair_visible(self.reward_delay_widgets, not (is_lever or is_tac_pretraining), row=5 if is_passive else 4, col=2)
+        self.set_widget_pair_visible(self.sound_delay_widgets, is_classic or is_passive, row=6 if is_passive else 5, col=0)
         self.set_widget_pair_visible(self.delay_widgets, is_dmts, row=5, col=0)
         self.set_widget_pair_visible(self.punish_no_go_fa_widgets, is_classic or is_dmts or is_tac, row=5, col=2)
-        self.set_widget_pair_visible(self.min_lick_count_widgets, not is_lever and not is_tac_family, row=6, col=0)
-        self.set_widget_pair_visible(self.lick_threshold_widgets, not is_lever and not is_dmts and not is_tac_family and is_lick, row=6, col=2)
+        self.set_widget_pair_visible(self.min_lick_count_widgets, not (is_lever or is_tac_family or is_passive), row=6, col=0)
+        self.set_widget_pair_visible(self.lick_threshold_widgets, not (is_lever or is_dmts or is_tac_family or is_passive) and is_lick, row=6, col=2)
         self.set_widget_pair_visible(self.hit_threshold_widgets, not is_lever and not is_tac_family and not is_lick, row=6, col=2)
         self.set_widget_pair_visible(self.lever_hold_widgets, is_lever, row=7, col=0)
-        self.set_widget_pair_visible(self.lever_go_sound_widgets, is_lever, row=4, col=0)
-        self.set_widget_pair_visible(self.lever_end_sound_widgets, is_lever, row=4, col=2)
+        single_cell = self.sound_sequence_mode.get() == "Single cell"
+        self.set_widget_pair_visible(self.sound_sequence_mode_widgets, is_lever or is_passive, row=1, col=2)
+        self.lever_go_sound_widgets[0].configure(text="Cell ID" if single_cell else "First cell ID")
+        self.lever_end_sound_widgets[0].configure(text="Last cell ID")
+        self.set_widget_pair_visible(self.lever_go_sound_widgets, is_lever or is_passive, row=4, col=0)
+        self.set_widget_pair_visible(self.lever_end_sound_widgets, (is_lever or is_passive) and not single_cell, row=4, col=2)
+        self.set_widget_pair_visible(self.passive_sound_gap_widgets, is_passive and not single_cell, row=5, col=0)
+        self.lever_test_sound_widgets[0].configure(text="Test cell ID" if single_cell else "Test start ID")
         self.set_widget_pair_visible(self.lever_test_sound_widgets, is_lever, row=10, col=0)
         self.set_widget_pair_visible(self.lever_bonus_pulses_widgets, is_lever, row=10, col=2)
         self.set_widget_pair_visible(self.lever_go_weight_widgets, is_lever, row=5, col=0)
@@ -973,7 +1030,9 @@ class BehaviorAcquisitionApp(tk.Tk):
             )
         else:
             self.behavior_channel_var.set(f"Behavior signal: {channel} (Lever {self.connections['lever_input']}, IRFork {self.connections['ir_fork_input']}, Lick {self.connections['classic_lick_input']}; SoundCopy {self.connections['sound_copy_input']})")
-        if self.is_tac_pretraining_task():
+        if self.is_passive_task():
+            rule = "Passive: sound and reward delays are measured from trial start"
+        elif self.is_tac_pretraining_task():
             rule = (
                 "tAC pretraining: left->right gives left reward, "
                 "right->left gives right reward; no sound or ITI"
@@ -1055,7 +1114,9 @@ class BehaviorAcquisitionApp(tk.Tk):
             self.tac_left_channel.set(connections["left_lick_input"])
             self.tac_right_channel.set(connections["right_lick_input"])
             self.plot_camera_signal_check.configure(text=f"Plot Camera {connections['lever_camera_input']}")
-            self.plot_stim_trigger_check.configure(text=f"Plot StimTrigger {connections['stim_trigger_input']}")
+            self.plot_stim_trigger_check.configure(
+                text=f"Plot StimTrigger{' copy' if self.is_passive_task() else ''} {connections['stim_trigger_input']}"
+            )
             self.update_behavior_readouts()
             self.update_valve_mapping_readouts()
         if legacy_script:
@@ -1283,7 +1344,15 @@ class BehaviorAcquisitionApp(tk.Tk):
         # settings before touching the GUI, then suppress linked callbacks until
         # all imported fields and generated sequence agree.
         import math
-        for key in ('GoSoundId', 'NoGoSoundId', 'GoWeight', 'NoGoWeight', 'SmartTaskNoGoEmphasisTrials', 'DMTSFANoiseLevelMultiplier'):
+        from passive_sound import PLAYBACK_MODES, protocol_playback_mode
+
+        task_type = str(params.get("TaskType", "")).strip().lower()
+        if task_type in {"lever", "passive"}:
+            playback_mode = protocol_playback_mode(params, passive=task_type == "passive")
+            if playback_mode not in PLAYBACK_MODES:
+                raise ValueError("SoundSequenceMode must be Single cell or Cell range.")
+        for key in ('GoSoundId', 'NoGoSoundId', 'GoWeight', 'NoGoWeight', 'SmartTaskNoGoEmphasisTrials',
+                    'DMTSFANoiseLevelMultiplier', 'PassiveSoundGap_s'):
             if key not in params:
                 continue
             try:
@@ -1428,7 +1497,7 @@ class BehaviorAcquisitionApp(tk.Tk):
                 self.sound_id.set(go_id)
                 applied += int("GoSoundId" in params) + int("NoGoSoundId" in params)
                 sequence_changed = True
-            if "GoWeight" in params or "NoGoWeight" in params:
+            if task_type != "passive" and ("GoWeight" in params or "NoGoWeight" in params):
                 go_weight = params.get("GoWeight", self.sequence_weights.get().split()[0] if self.sequence_weights.get().split() else "0.5")
                 no_go_weight = params.get("NoGoWeight", "0.5")
                 self.sequence_weights.set(f"{go_weight} {no_go_weight}")
@@ -1452,6 +1521,18 @@ class BehaviorAcquisitionApp(tk.Tk):
                 self.trigger_type.set("Lick")
                 self.play_sound_on_crossing.set(False)
                 self.update_trial_duration()
+            if task_type in {"lever", "passive"}:
+                self.sound_sequence_mode.set(playback_mode)
+                applied += int("SoundSequenceMode" in params)
+            if task_type == "passive":
+                self.sequence_weights.set("1 0")
+                self.trigger_type.set("Lick")
+                self.play_sound_on_crossing.set(True)
+                self.passive_sound_gap.set(params.get("PassiveSoundGap_s", "0.5"))
+                self.sound_delay_s.set(params.get("Sounddelay_s", "0"))
+                self.reward_delay_s.set(params.get("RewardDelay_s", "0"))
+                self.reward_go.set(params.get("RewardGo", "0"))
+                applied += int("PassiveSoundGap_s" in params)
             return applied
 
         finally:
@@ -1616,11 +1697,14 @@ class BehaviorAcquisitionApp(tk.Tk):
 
     def _start_live_session(self):
         self.reload_ni_connections()
-        if self.is_lever_task() and not (
-            1 <= self.parse_int(self.lever_go_sound_id, 0) <= self.parse_int(self.lever_end_sound_id, 0)
-        ):
-            self.log("Lever requires positive sound IDs with StartSeq <= EndSeq.")
+        if self.is_passive_task() and not self.validate_passive_session():
             return
+        if self.is_lever_task():
+            first = self.parse_int(self.lever_go_sound_id, 0)
+            last = first if self.sound_sequence_mode.get() == "Single cell" else self.parse_int(self.lever_end_sound_id, 0)
+            if not 1 <= first <= last:
+                self.log("Lever requires positive cell IDs in ascending order.")
+                return
         if self.is_dmts_task():
             for label, var in (("Match misses", self.dmts_misses_before_reminder), ("Reminder trials", self.dmts_reminder_trials)):
                 value = var.get().strip()
@@ -1639,6 +1723,9 @@ class BehaviorAcquisitionApp(tk.Tk):
                 self.log("DMTS requires two different lick channels included in Channels.")
                 return
         self.clear_buffers()
+        self.passive_lick_onsets.clear()
+        self.passive_lick_high = False
+        self.passive_lick_recorded_through_s = None
         self.running = True
         self._audio_stopping = False
         self._audio_failure = None
@@ -1663,9 +1750,13 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.last_trigger_time = -1e12
         self.last_trial_end_time_s = -1e12
         self.next_trial_allowed_time_s = -1e12
+        if self.is_passive_task():
+            self.sequence_weights.set("1 0")
+            self.next_trial_allowed_time_s = self.draw_trial_iti_s()
         self._no_lick_quiet_start_s = None
         self.trial_index = 0
         self.acq_start_perf = None
+        self.acq_start_wall_time = None
         self.acq_sample_index = 0
         self.trial_log_path = ""
         self.parameters_log_path = ""
@@ -1681,15 +1772,16 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.last_callback_duration_s = 0.0
         self.last_observed_rate_hz = 0.0
         self.ensure_sequence_controls()
-        if self.braincodec_sequence_loaded and self.trial_stimulus_sequence:
-            self.trial_stimulus_index = 0
-            self.light_sequence_index = 0
-            self.sound_sequence_index = 0
-            self.current_trial_stimulus = None
-            self.update_sequence_display()
-            self.log("Using Braincodec-generated light/sound stimulus sequence for this session.")
-        else:
-            self.generate_sequence(log=False)
+        if not self.is_passive_task():
+            if self.braincodec_sequence_loaded and self.trial_stimulus_sequence:
+                self.trial_stimulus_index = 0
+                self.light_sequence_index = 0
+                self.sound_sequence_index = 0
+                self.current_trial_stimulus = None
+                self.update_sequence_display()
+                self.log("Using Braincodec-generated light/sound stimulus sequence for this session.")
+            else:
+                self.generate_sequence(log=False)
         self.active_trial_index = None
         self.active_trial_start_s = None
         self.active_trial_end_s = None
@@ -1752,7 +1844,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         else:
             self.startup_message('Starting session: initializing NI tasks.')
             self.setup_tasks()
-        if self.session_requires_sound_file():
+        if not self.is_passive_task() and self.session_requires_sound_file():
             self.startup_message('Starting session: loading sound MAT file.')
             self.load_sound_file()
         if (self.is_dmts_task() or self.is_lever_task()) and self.dmts_nonmatch_fa_noise.get():
@@ -1802,6 +1894,8 @@ class BehaviorAcquisitionApp(tk.Tk):
                 self.write_trial_log()
             elif self.is_lever_task():
                 self.finish_active_lever_trial(trial_end_s, success=False)
+            elif self.is_passive_task():
+                self.finish_passive_trial(trial_end_s, "ABORTED")
             else:
                 self.finish_active_trial(trial_end_s)
         self.close_behavior_signal_file()
@@ -1926,6 +2020,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         callback_s = self.parse_float(self.callback_s, 0.1)
         count = max(1, int(rate * callback_s))
         start_time = time.perf_counter()
+        self.acq_start_wall_time = time.time()
         self.acq_start_perf = start_time
 
         use_simulation = self.simulation_mode.get()
@@ -1996,6 +2091,9 @@ class BehaviorAcquisitionApp(tk.Tk):
             return
         behavior_col = self.get_behavior_signal_column(rows)
         raw_behavior_values = [row[behavior_col] for row in rows]
+        if (self.is_passive_task()
+                and self.get_channel_index(self.connections["classic_lick_input"]) == behavior_col):
+            self.track_passive_lick_onsets(times, raw_behavior_values)
         camera_col = self.get_channel_index(self.get_camera_signal_channel_name()) if self.is_lever_task() else None
         camera_values = [row[camera_col] for row in rows] if camera_col is not None and camera_col < len(rows[0]) else []
         raw_tac_left_values = [self.get_row_channel_value(row, self.get_tac_left_channel_name(), 0.0) for row in rows]
@@ -2068,11 +2166,27 @@ class BehaviorAcquisitionApp(tk.Tk):
             plot_payload = (list(self.time_buffer), list(self.data_buffer), traces)
         else:
             plot_payload = (list(self.time_buffer), list(self.data_buffer))
-        if (stim_values and self.plot_stim_trigger.get()
-                and not (self.is_dmts_task() or self.is_tac_family_task())):
+        is_passive = self.is_passive_task()
+        stim_plot_enabled = self.plot_passive_stim_trigger if is_passive else self.plot_stim_trigger
+        show_stim = (stim_values and stim_plot_enabled.get()
+                     and not (self.is_dmts_task() or self.is_tac_family_task()))
+        show_soundcopy = (is_passive and self.plot_soundcopy.get() and soundcopy_col is not None
+                          and soundcopy_col == self.get_channel_index(self.connections["sound_copy_input"]))
+        if show_soundcopy:
+            plot_payload = (*plot_payload[:2], None, list(self.stim_trigger_edges) if show_stim else None,
+                            list(self.soundcopy_buffer))
+        elif show_stim:
             signal_traces = plot_payload[2] if len(plot_payload) == 3 else None
             plot_payload = (*plot_payload[:2], signal_traces, list(self.stim_trigger_edges))
         self.plot_queue.put(("plot", plot_payload))
+
+    def track_passive_lick_onsets(self, times, values):
+        for sample_s, voltage in zip(times, values):
+            high = math.isfinite(voltage) and voltage > 0.5
+            if high and not self.passive_lick_high:
+                self.passive_lick_onsets.append(sample_s)
+            self.passive_lick_high = high
+            self.passive_lick_recorded_through_s = sample_s
 
     def get_soundcopy_column(self, rows):
         if not rows:
@@ -2106,8 +2220,15 @@ class BehaviorAcquisitionApp(tk.Tk):
         return fallback
 
     def check_trigger(self, times, ir_values, rows=None):
-        threshold = self.get_current_trigger_threshold()
+        task_type = getattr(self, "task_type", None)
+        if task_type is not None and task_type.get().strip().lower() == "passive":
+            for sample_time_s in times:
+                self.check_passive_sample(sample_time_s)
+                if not self.running:
+                    break
+            return
 
+        threshold = self.get_current_trigger_threshold()
         for sample_index, (sample_time_s, value) in enumerate(zip(times, ir_values)):
             if getattr(self, "dmts_lapse_stop_requested", False):
                 break
@@ -2269,25 +2390,32 @@ class BehaviorAcquisitionApp(tk.Tk):
             start_reason = "ITI elapsed" if auto_start_dmts else f"{trigger_name} crossed {threshold:g} V"
             self.plot_queue.put(("log", f"{start_reason}. Trial {self.trial_index} is type {trial_type_id} {trial_type}, sound id {sound_id}."))
 
+    def get_project_folder_name(self):
+        project_name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", self.project_name.get()).strip(" .")
+        if re.fullmatch(r"CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9¹²³]", project_name.split(".")[0].rstrip(), re.IGNORECASE):
+            project_name = "_" + project_name
+        return project_name or "UnnamedProject"
+
+    def get_project_folder(self, project_name):
+        return os.path.join(self.save_root.get(), self.user_name.get(), project_name)
+
     def build_session_folder_path(self):
         now = datetime.now()
         date_folder = now.strftime("%Y%m%d")
-        project_name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", self.project_name.get()).strip(" .")
-        project_name = project_name or "UnnamedProject"
+        project_name = self.get_project_folder_name()
         time_folder = now.strftime("%H%M%S") + f"_{project_name}_Data"
-        user_folder = os.path.join(self.save_root.get(), self.user_name.get())
-        behavior_folder = os.path.join(user_folder, "behavior_data")
-        mouse_folder = os.path.join(behavior_folder, "M" + self.mouse_id.get())
+        project_folder = self.get_project_folder(project_name)
+        mouse_folder = os.path.join(project_folder, "M" + self.mouse_id.get())
         exp_folder = os.path.join(mouse_folder, date_folder, time_folder)
-        return behavior_folder, exp_folder
+        return project_folder, exp_folder
 
     def ensure_session_folder(self, *, write_parameters=False, log_message=False, new_session=False):
         if not new_session and self.exp_folder and os.path.isdir(self.exp_folder):
             if write_parameters:
                 self.write_parameters_dat()
             return self.exp_folder
-        behavior_folder, exp_folder = self.build_session_folder_path()
-        os.makedirs(behavior_folder, exist_ok=True)
+        project_folder, exp_folder = self.build_session_folder_path()
+        os.makedirs(project_folder, exist_ok=True)
         # Claim a new directory atomically; never reuse an existing session,
         # even when two starts have the same timestamp.
         candidate = exp_folder
@@ -2391,7 +2519,10 @@ class BehaviorAcquisitionApp(tk.Tk):
             "BlankWeight": sequence_weights[2] if self.is_dmts_task() and len(sequence_weights) > 2 else "0",
             "GoSoundId": self.lever_go_sound_id.get() if self.is_lever_task() else (sequence_values[0] if len(sequence_values) > 0 else ""),
             "StartSeq": self.lever_go_sound_id.get(),
-            "EndSeq": self.lever_end_sound_id.get(),
+            "EndSeq": (self.lever_go_sound_id.get() if self.sound_sequence_mode.get() == "Single cell"
+                       else self.lever_end_sound_id.get()),
+            "SoundSequenceMode": self.sound_sequence_mode.get(),
+            "PassiveSoundGap_s": self.passive_sound_gap.get(),
             "LeverTestSoundId": self.lever_test_sound_id.get(),
             "LeverGoWeight": self.lever_go_weight.get(),
             "LeverTestWeight": self.lever_test_weight.get(),
@@ -2553,6 +2684,11 @@ class BehaviorAcquisitionApp(tk.Tk):
         with open(path, "w", encoding="utf-8") as f:
             for key in keys:
                 f.write(f"{key}={params[key]}\n")
+            task_type = params["TaskType"].strip().lower()
+            if task_type in {"lever", "passive"}:
+                f.write(f"SoundSequenceMode={params['SoundSequenceMode']}\n")
+            if task_type == "passive":
+                f.write(f"PassiveSoundGap_s={self.passive_sound_gap_s:g}\n")
 
     def create_trial(self, sound_id, trigger_time_s, threshold, iti, trial_test_sound_id=None, trial_type_id=None, trial_type=None, stimulus=None):
         self.trial_index += 1
@@ -2689,6 +2825,10 @@ class BehaviorAcquisitionApp(tk.Tk):
         parameter_row["Block"] = self.get_parameter_block_label(params=params)
         parameter_row.update({key: params[key] for key in ("LeverGoWeight", "LeverTestWeight", "LeverTestSoundId")})
         parameter_row["LeverRewardTestTrials"] = params["LeverRewardTestTrials"]
+        if str(params["TaskType"]).strip().lower() in {"lever", "passive"}:
+            parameter_row["SoundSequenceMode"] = params["SoundSequenceMode"]
+        if str(params["TaskType"]).strip().lower() == "passive":
+            parameter_row["PassiveSoundGap_s"] = self.passive_sound_gap_s
         if self.is_dmts_task() and (getattr(self, 'dmts_light_client', None) is not None and getattr(self, '_dmts_trial_modality', 'light') == 'light'):
             pair = self._dmts_light_pending
             trial_row.update(sample_light_id=pair['sample_id'], test_light_id=pair['test_id'],
@@ -2753,6 +2893,148 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.active_trial_extra_timeout_s = 0.0
         self.trigger_reset_seen_for_new_trial = False
         self.start_trial_state_interval(trigger_time_s)
+
+    def validate_passive_session(self):
+        first = self.parse_int(self.lever_go_sound_id, 0)
+        single = self.sound_sequence_mode.get() == "Single cell"
+        last = first if single else self.parse_int(self.lever_end_sound_id, 0)
+        if not 1 <= first <= last:
+            self.log("Passive requires positive sound IDs with StartSeq <= EndSeq.")
+            return False
+        sound_gap_s = 0 if single else self.parse_float(self.passive_sound_gap, float("nan"))
+        if not math.isfinite(sound_gap_s) or sound_gap_s < 0:
+            self.log("Passive sound gap must be a finite, nonnegative number of seconds.")
+            return False
+        sound_delay_s = self.parse_float(self.sound_delay_s, float("nan"))
+        reward_delay_s = self.parse_float(self.reward_delay_s, float("nan"))
+        reward_probability = self.parse_float(self.reward_go, 0)
+        if any(not math.isfinite(delay) or delay < 0 for delay in (sound_delay_s, reward_delay_s)):
+            self.log("Passive sound and reward delays must be finite and nonnegative.")
+            return False
+        if not 0 <= reward_probability <= 1:
+            self.log("Passive RewardGo must be between 0 and 1.")
+            return False
+        if not self.sound_file.get().strip().lower().endswith(".mat") or not self.load_sound_file():
+            self.log("Passive requires a readable sound bank in a .mat file.")
+            return False
+        for sound_id in range(first, last + 1):
+            signal = self.get_sound_by_id(sound_id)
+            if signal is None or not len(signal) or not np.isfinite(signal).all():
+                self.log(f"Invalid or missing Passive sound ID {sound_id} in the MAT file.")
+                return False
+        self.passive_sound_range = first, last
+        self.passive_sound_gap_s = sound_gap_s
+        self.passive_sound_delay_s = sound_delay_s
+        self.passive_reward_delay_s = reward_delay_s
+        self.passive_reward_probability = reward_probability
+        return True
+
+    def check_passive_sample(self, sample_time_s):
+        if self.active_trial_index is None:
+            if sample_time_s < self.next_trial_allowed_time_s:
+                return
+            limit = self.parse_int(self.max_trials, 0)
+            if limit > 0 and self.trial_index >= limit:
+                return
+            first, _ = self.passive_sound_range
+            iti = self.draw_trial_iti_s()
+            self.create_trial(
+                first, sample_time_s, self.get_current_trigger_threshold(), iti,
+                trial_type_id=1, trial_type="Passive",
+                stimulus=self.make_trial_stimulus(sound_id=first),
+            )
+            self.start_active_trial(sample_time_s, iti)
+            self.active_trial_end_s = None
+            self.passive_next_sound_id = first
+            self.passive_next_sound_time_s = sample_time_s + self.passive_sound_delay_s
+            self.passive_sound_pending = False
+            self.passive_reward_due_s = (
+                sample_time_s + self.passive_reward_delay_s
+                if self.passive_reward_probability and self.trigger_output_on_crossing.get() else None
+            )
+            self.passive_reward_end_s = (
+                self.passive_reward_due_s + self.get_reward_pulse_s()
+                if self.passive_reward_due_s is not None else sample_time_s
+            )
+            self.last_trigger_time = sample_time_s
+
+        audio = self.__dict__.get("_audio_worker")
+        if (self.active_trial_end_s is None and not self.passive_sound_pending
+                and sample_time_s >= self.passive_next_sound_time_s and (audio is None or not audio.busy)):
+            sound_id = self.passive_next_sound_id
+            try:
+                self.queue_passive_sound(sound_id)
+            except Exception as exc:
+                self.finish_passive_trial(sample_time_s, "PlaybackError")
+                self._audio_failure = str(exc)
+                self.plot_queue.put(("log", f"Passive sound {sound_id} failed: {exc}"))
+                self.running = False
+                self.plot_queue.put(("stop_session", None))
+                return
+            self.passive_sound_pending = True
+        if self.passive_reward_due_s is not None and sample_time_s >= self.passive_reward_due_s:
+            self.passive_reward_due_s = None
+            if random.random() < self.passive_reward_probability:
+                if self.simulation_mode.get():
+                    self.record_trigger_pulse(self.get_reward_pulse_s(), start_s=sample_time_s)
+                    self.reward_pulse_count += 1
+                else:
+                    self.send_output_pulse(from_worker=True, start_s=sample_time_s)
+        if self.active_trial_end_s is not None and sample_time_s >= self.active_trial_end_s:
+            self.finish_passive_trial(self.active_trial_end_s, "Passive")
+
+    def queue_passive_sound(self, sound_id):
+        from audio_worker import AudioJob
+        from passive_sound import SAMPLE_RATE
+
+        signal = self.get_sound_by_id(sound_id) * self.get_sound_level_gain()
+        device = self.device.get().strip() or self.connections["device"]
+        simulation = self.simulation_mode.get()
+        marker = None if simulation else lambda: self.digital_stim_trigger(device, self.connections["stim_trigger_output"])
+        job = AudioJob(signal=signal, rate=SAMPLE_RATE, device=device, simulation=simulation,
+                       channel=self.connections["speaker_output"], marker=marker)
+        audio = self._ensure_audio_worker()
+        audio.submit(job)
+        self._audio_requests[job.token] = {"passive_sound_id": sound_id, "job": job, "origin": self.acq_start_perf}
+
+    def complete_passive_sound(self, event, metadata):
+        sound_id = metadata["passive_sound_id"]
+        job = metadata["job"]
+        origin = metadata["origin"]
+        status = event["status"]
+        start = event["started_at"]
+        self.passive_sound_pending = False
+        if start is not None:
+            sample_count = len(job.signal)
+            if status != "completed":
+                sample_count = min(sample_count, int(max(0, event["ended_at"] - start) * job.rate))
+            if sample_count:
+                self.record_sound_output(job.signal[:sample_count], job.rate, sound_id=sound_id, start_s=start - origin)
+        if status == "error":
+            self._audio_failure = event["error"]
+            self.plot_queue.put(("log", f"Passive sound {sound_id} failed: {self._audio_failure}"))
+            if self.running:
+                self.finish_passive_trial(event["ended_at"] - origin, "PlaybackError")
+                self.running = False
+                self.plot_queue.put(("stop_session", None))
+        elif status == "completed":
+            sound_end_s = start - origin + len(job.signal) / job.rate
+            if sound_id == self.passive_sound_range[1]:
+                self.active_trial_end_s = max(sound_end_s, self.passive_reward_end_s)
+            else:
+                self.passive_next_sound_id += 1
+                self.passive_next_sound_time_s = sound_end_s + self.passive_sound_gap_s
+
+    def finish_passive_trial(self, trial_end_s, result):
+        row = self.get_active_trial_row()
+        row["ResultType"] = result
+        self.set_trial_end_time(row, trial_end_s)
+        self.last_trial_end_time_s = trial_end_s
+        self.next_trial_allowed_time_s = trial_end_s + self.active_trial_base_iti_s
+        self.end_trial_state_interval(trial_end_s)
+        self.clear_active_trial()
+        self.write_trial_log()
+        self.plot_queue.put(("results", None))
 
     def start_classic_trial(self, trial_start_s, threshold, start_reason):
         max_trials = max(0, self.parse_int(self.max_trials, 0))
@@ -2874,6 +3156,9 @@ class BehaviorAcquisitionApp(tk.Tk):
 
     def is_lever_task(self):
         return self.task_type.get().strip().lower() == "lever"
+
+    def is_passive_task(self):
+        return self.task_type.get().strip().lower() == "passive"
 
     def is_dmts_task(self):
         return self.task_type.get().strip().lower() == "dmts"
@@ -3713,11 +3998,12 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.active_trial_base_iti_s = iti_s
         self.active_trial_extra_timeout_s = 0.0
         self.active_lever_sound_id = int(self.get_active_trial_row()["sound_id"])
-        # Snapshot the inclusive GO endpoint for this trial.
-        self.active_lever_end_sound_id = (
-            None if str(self.get_active_trial_row().get("TrialType", "")).endswith("Lever-Test")
-            else self.parse_int(self.lever_end_sound_id, 6)
-        )
+        if self.sound_sequence_mode.get() == "Single cell":
+            self.active_lever_end_sound_id = self.active_lever_sound_id
+        elif str(self.get_active_trial_row().get("TrialType", "")).endswith("Lever-Test"):
+            self.active_lever_end_sound_id = None
+        else:
+            self.active_lever_end_sound_id = self.parse_int(self.lever_end_sound_id, 6)
         self.active_lever_cutoff_s = None
         self.active_lever_next_sound_time_s = trigger_time_s
         self.active_lever_low_start_s = None
@@ -3790,15 +4076,17 @@ class BehaviorAcquisitionApp(tk.Tk):
             duration_s = self.play_loaded_sound(
                 sound_id=sound_id, from_worker=True, start_s=sample_time_s, stim_trigger=True
             )
+        is_test = str(self.get_active_trial_row().get("TrialType", "")).endswith("Lever-Test")
         if duration_s is None:
             self.active_lever_next_sound_time_s = None
-            if end_id is not None:
+            if end_id is not None and not is_test:
                 self.active_lever_cutoff_s = sample_time_s
                 self.plot_queue.put(("log", f"Lever GO sound {sound_id} unavailable; ending trial."))
             return
         if sound_id == end_id:
             self.active_lever_next_sound_time_s = None
-            self.active_lever_cutoff_s = sample_time_s + duration_s
+            if not is_test:
+                self.active_lever_cutoff_s = sample_time_s + duration_s
             return
         self.active_lever_sound_id = sound_id + 1
         self.active_lever_next_sound_time_s = sample_time_s + max(0.0, duration_s) + self.lever_sound_gap_s
@@ -4612,6 +4900,10 @@ class BehaviorAcquisitionApp(tk.Tk):
             metadata = self._audio_requests.get(event['token'])
             if metadata is None:
                 continue
+            if "passive_sound_id" in metadata:
+                if event["kind"] == "finished":
+                    self.complete_passive_sound(event, self._audio_requests.pop(event["token"]))
+                continue
             row = metadata['row']
             origin = metadata['origin']
             start = event.get('started_at')
@@ -4674,14 +4966,12 @@ class BehaviorAcquisitionApp(tk.Tk):
             return None
         sound = self.sound_data
         try:
+            if self.is_passive_task() or (self.is_lever_task() and self.sound_sequence_mode.get() == "Single cell"):
+                from passive_sound import get_passive_sound
+
+                return get_passive_sound(sound, sound_id)
             if np is not None:
-                arr = np.asarray(sound, dtype=object)
-                if arr.dtype == object:
-                    selected = arr.flat[sound_id - 1]
-                elif arr.ndim == 1:
-                    selected = arr
-                else:
-                    selected = arr[:, sound_id - 1]
+                selected = np.asarray(sound, dtype=object).flat[sound_id - 1]
                 return np.asarray(selected, dtype=float).reshape(-1)
         except Exception:
             pass
@@ -5064,10 +5354,25 @@ class BehaviorAcquisitionApp(tk.Tk):
             f"{self.user_name.get()}_M{self.mouse_id.get()}_{os.path.basename(self.exp_folder)}"
         )
         nwb_path = os.path.join(self.exp_folder, f"{identifier}.nwb")
+        if not math.isfinite(rate) or rate <= 0:
+            msg = f"Cannot save NWB with invalid acquisition rate: {rate}."
+            self.log(msg)
+            if not silent:
+                messagebox.showerror("Save NWB", msg)
+            return False
+        acquisition_time = self.acq_start_wall_time
+        session_start = (
+            datetime.fromtimestamp(acquisition_time, tz=timezone.utc)
+            if acquisition_time is not None else datetime.now(timezone.utc)
+        )
         nwbfile = NWBFile(
             session_description=f"BASIL acquisition for {self.project_name.get()}",
             identifier=identifier,
-            session_start_time=datetime.now(timezone.utc).astimezone(),
+            session_start_time=session_start,
+            timestamps_reference_time=session_start,
+            session_id=identifier,
+            experimenter=[self.user_name.get()] if self.user_name.get() else None,
+            subject=Subject(subject_id=self.mouse_id.get()) if self.mouse_id.get() else None,
         )
         nwbfile.add_acquisition(
             TimeSeries(
@@ -5148,51 +5453,66 @@ class BehaviorAcquisitionApp(tk.Tk):
                 description="Commanded reward/trigger digital output represented as a 0 to 5 V trace.",
             )
         )
-        sound_epochs = self.build_contract_sound_epochs(len(data), rate)
-        export_trial_rows = self.get_nwb_contract_trial_rows(len(data), rate, sound_epochs)
-        trial_type_trace = self.build_contract_trial_type_trace(len(data), rate, export_trial_rows, sound_epochs)
-        nwbfile.add_acquisition(
-            TimeSeries(
-                name="TrialType",
-                data=trial_type_trace,
-                unit="marker",
-                starting_time=0.0,
-                rate=10.0,
-                description="Behavior GUI compatibility marker trace; value 99 marks trial anchors at 100 ms bins.",
-            )
-        )
-        sound_copy, which_sound = self.build_contract_sound_traces(len(data), rate, sound_epochs)
-        recorded_soundcopy = self.get_recorded_soundcopy_trace(len(data))
-        if recorded_soundcopy is not None:
-            sound_copy = recorded_soundcopy
-        nwbfile.add_stimulus(
-            TimeSeries(
-                name="SoundCopy",
-                data=sound_copy,
-                unit="volts",
-                starting_time=0.0,
-                rate=rate,
-                description="Continuous sound copy trace for behavior GUI compatibility; uses recorded NI SoundCopy when available.",
-            )
-        )
-        nwbfile.add_stimulus(
-            TimeSeries(
-                name="WhichSound",
-                data=which_sound,
-                unit="sound_id",
-                starting_time=0.0,
-                rate=rate,
-                description="Continuous encoded sound identity trace for behavior GUI compatibility.",
-            )
-        )
         tmp_path = os.path.join(self.exp_folder, f".{identifier}.tmp.nwb")
         try:
             self.nwb_saving = True
             if os.path.exists(tmp_path):
                 os.remove(tmp_path)
+            sound_epochs = self.build_contract_sound_epochs(len(data), rate)
+            export_trial_rows = self.add_nwb_contract_tables(nwbfile, rate, len(data), sound_epochs)
+            trial_type_trace = self.build_contract_trial_type_trace(len(data), rate, export_trial_rows, sound_epochs)
+            nwbfile.add_acquisition(
+                TimeSeries(
+                    name="TrialType",
+                    data=trial_type_trace,
+                    unit="marker",
+                    starting_time=0.0,
+                    rate=10.0,
+                    description="Behavior GUI compatibility marker trace; value 99 marks trial anchors at 100 ms bins.",
+                )
+            )
+            sound_copy, which_sound = self.build_contract_sound_traces(len(data), rate, sound_epochs)
+            recorded_soundcopy = self.get_recorded_soundcopy_trace(len(data))
+            if recorded_soundcopy is not None:
+                sound_copy = recorded_soundcopy
+            sound_copy_description = (
+                "Recorded NI SoundCopy analog input." if recorded_soundcopy is not None
+                else "Synthesized sound amplitude envelope from software playback records."
+            )
+            nwbfile.add_stimulus(
+                TimeSeries(
+                    name="SoundCopy",
+                    data=sound_copy,
+                    unit="volts",
+                    starting_time=0.0,
+                    rate=rate,
+                    description=sound_copy_description,
+                )
+            )
+            nwbfile.add_stimulus(
+                TimeSeries(
+                    name="WhichSound",
+                    data=which_sound,
+                    unit="sound_id",
+                    starting_time=0.0,
+                    rate=rate,
+                    description="Continuous encoded sound identity trace for behavior GUI compatibility.",
+                )
+            )
             with NWBHDF5IO(tmp_path, "w") as io:
                 io.write(nwbfile)
-            self.write_nwb_contract_hdf5(tmp_path, rate, export_trial_rows)
+            errors = validate(path=tmp_path)
+            if errors:
+                raise RuntimeError(f"NWB schema validation failed: {errors}")
+            with NWBHDF5IO(tmp_path, "r", load_namespaces=True) as io:
+                reopened = io.read()
+                if len(reopened.trials) != len(export_trial_rows):
+                    raise RuntimeError("NWB trial count changed after reopening.")
+                if len(reopened.acquisition["Parameters"]) != len(nwbfile.acquisition["Parameters"]):
+                    raise RuntimeError("NWB parameter count changed after reopening.")
+                for name, table in nwbfile.scratch.items():
+                    if len(reopened.scratch[name]) != len(table):
+                        raise RuntimeError(f"NWB scratch table {name} changed after reopening.")
             self.validate_nwb_contract_hdf5(tmp_path)
             os.replace(tmp_path, nwb_path)
         except Exception as exc:
@@ -5219,53 +5539,115 @@ class BehaviorAcquisitionApp(tk.Tk):
         cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", str(text)).strip(" .")
         return cleaned or "BASIL_session"
 
-    def write_nwb_contract_hdf5(self, path, rate, trial_rows):
-        utf8 = h5py.string_dtype(encoding="utf-8")
-        created_at = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
-        with h5py.File(path, "a") as h5f:
-            self.replace_hdf5_dataset(h5f, "file_create_date", [created_at], dtype=utf8)
+    def add_nwb_contract_tables(self, nwbfile, rate, sample_count, sound_epochs):
+        duration_s = sample_count / rate
+        candidate_rows = self.get_nwb_contract_trial_rows(sample_count, rate, sound_epochs)
+        candidate_ids = {id(row) for row in candidate_rows}
+        trials, incomplete = [], []
+        seen_ids = set()
+        for index, row in enumerate(self.trial_rows, 1):
+            trial_id = int(row.get("trial", index))
+            if trial_id in seen_ids:
+                raise ValueError(f"Duplicate NWB trial ID: {trial_id}.")
+            seen_ids.add(trial_id)
+            start = self.nwb_optional_trial_time(row, "trigger_time_s")
+            stop = self.nwb_optional_trial_time(row, "trial_end_s")
+            if id(row) in candidate_ids and 0 <= start <= stop <= duration_s:
+                trials.append((trial_id, row, start, stop))
+            else:
+                incomplete.append((trial_id, row, start, stop))
 
-            trials = h5f.require_group("intervals").require_group("trials")
-            trial_ids = [int(row.get("trial", index + 1)) for index, row in enumerate(trial_rows)]
-            sound_ids = [int(row.get("sound_id", 0) or 0) for row in trial_rows]
-            sample_sound_ids = [int(row.get("sample_sound_id", row.get("sound_id", 0)) or 0) for row in trial_rows]
-            test_sound_ids = [int(row.get("test_sound_id", row.get("sound_id", 0)) or 0) for row in trial_rows]
-            hmcf = [self.nwb_contract_hmcf(row) for row in trial_rows]
-            trial_types = [self.nwb_contract_trial_type(row) for row in trial_rows]
-            self.replace_hdf5_dataset(trials, "id", trial_ids)
-            for column in ("trigger_time_s", "crossing_duration_s", "trial_end_s"):
-                values = [float(row[column]) if row.get(column) not in (None, "") else float("nan")
-                          for row in trial_rows]
-                self.replace_hdf5_dataset(trials, column, values, dtype="float64")
-            self.replace_hdf5_dataset(trials, "sound_ids", sound_ids)
-            self.replace_hdf5_dataset(trials, "sample_sound_ids", sample_sound_ids)
-            self.replace_hdf5_dataset(trials, "test_sound_ids", test_sound_ids)
-            for column in ('sample_light_id', 'test_light_id', 'dmts_light_confirmed', 'punishment_sound_id', 'punishment_sound_repeats'):
-                self.replace_hdf5_dataset(trials, column, [int(row.get(column, 0) or 0) for row in trial_rows])
-            self.replace_hdf5_dataset(trials, 'dmts_light_timing_extension_s',
-                                      [float(row.get('dmts_light_timing_extension_s', 0) or 0) for row in trial_rows])
-            for column in ('dmts_light_trial_id', 'dmts_light_fingerprint', 'dmts_light_error', 'punishment_sound_file', 'punishment_sound_status', 'punishment_sound_error', 'punishment_sound_request'):
-                self.replace_hdf5_dataset(trials, column, [str(row.get(column, '')) for row in trial_rows], dtype=utf8)
-            for column in ('punishment_sound_gain', 'punishment_sound_duration_s'):
-                self.replace_hdf5_dataset(trials, column, [float(row.get(column, 0) or 0) for row in trial_rows])
-            for column in ('punishment_sound_start_s', 'punishment_sound_end_s'):
-                self.replace_hdf5_dataset(trials, column, [float(row[column]) if row.get(column) not in (None, '')
-                                                          else float('nan') for row in trial_rows])
-            self.replace_hdf5_dataset(trials, "HMCF", hmcf, dtype=utf8)
-            self.replace_hdf5_dataset(trials, "trial_type", trial_types)
+        if incomplete:
+            self.log(f"NWB is storing {len(incomplete)} rows without valid recorded trial intervals "
+                     "in TrialsWithoutIntervals.")
 
-            parameters = h5f.require_group("acquisition").require_group("Parameters")
-            parameter_items = self.build_nwb_contract_parameters(rate, len(trial_rows))
-            self.replace_hdf5_dataset(parameters, "key", [key for key, value in parameter_items], dtype=utf8)
-            self.replace_hdf5_dataset(parameters, "value", [value for key, value in parameter_items], dtype=utf8)
+        nwbfile.trials = TimeIntervals(
+            name="trials",
+            description="Behavioral trials from the recorded trigger to the task-state trial end. "
+                        "Post-trial punishment and inter-trial time can extend beyond this interval.",
+            id=np.asarray([item[0] for item in trials], dtype="int64"),
+            columns=[
+                VectorData(name="start_time", description="Trial trigger in acquisition seconds.",
+                           data=np.asarray([item[2] for item in trials], dtype="float64")),
+                VectorData(name="stop_time", description="Task-state trial end in acquisition seconds.",
+                           data=np.asarray([item[3] for item in trials], dtype="float64")),
+            ],
+        )
+        self.add_nwb_trial_columns(nwbfile.trials, [item[1] for item in trials])
+        if incomplete:
+            table = DynamicTable(
+                name="TrialsWithoutIntervals",
+                description="Logged trials with missing or invalid boundaries or an anchor outside the recording.",
+                id=np.asarray([item[0] for item in incomplete], dtype="int64"),
+            )
+            self.add_nwb_trial_columns(table, [item[1] for item in incomplete])
+            nwbfile.add_scratch(table)
 
-    def replace_hdf5_dataset(self, parent, name, data, dtype=None):
-        if name in parent:
-            del parent[name]
-        if dtype is None:
-            parent.create_dataset(name, data=data)
-        else:
-            parent.create_dataset(name, data=data, dtype=dtype)
+        items = self.build_nwb_contract_parameters(rate, len(trials))
+        parameters = DynamicTable(
+            name="Parameters",
+            description="Literal session parameters and final acquisition snapshot.",
+            id=np.arange(len(items), dtype="int64"),
+        )
+        parameters.add_column(name="key", description="Parameter name.",
+                              data=np.asarray([key for key, _ in items], dtype="U"))
+        parameters.add_column(name="value", description="Saved parameter value as text.",
+                              data=np.asarray([value for _, value in items], dtype="U"))
+        nwbfile.add_acquisition(parameters)
+        return [item[1] for item in trials]
+
+    def nwb_optional_trial_time(self, row, column):
+        value = row.get(column)
+        return float(value) if value not in (None, "") else float("nan")
+
+    def add_nwb_trial_columns(self, table, rows):
+        def add(name, description, values, dtype):
+            table.add_column(name=name, description=description, data=np.asarray(values, dtype=dtype))
+
+        for column, description in {
+            "trigger_time_s": "Trial trigger time relative to acquisition start, in seconds.",
+            "crossing_duration_s": "Measured crossing duration in seconds.",
+            "trial_end_s": "Task-state trial end relative to acquisition start, in seconds.",
+            "punishment_sound_start_s": "Punishment sound onset relative to acquisition start, in seconds.",
+            "punishment_sound_end_s": "Punishment sound end relative to acquisition start, in seconds.",
+        }.items():
+            add(column, description, [self.nwb_optional_trial_time(row, column) for row in rows], "float64")
+        for column, source, description in (
+            ("sound_ids", "sound_id", "Trial sound ID."),
+            ("sample_sound_ids", "sample_sound_id", "Sample sound ID."),
+            ("test_sound_ids", "test_sound_id", "Test sound ID."),
+        ):
+            add(column, description, [int(row.get(source, row.get("sound_id", 0)) or 0) for row in rows], "int64")
+        for column, description in {
+            "sample_light_id": "Sample light pattern ID.",
+            "test_light_id": "Test light pattern ID.",
+            "dmts_light_confirmed": "Whether DMTS light output was confirmed.",
+            "punishment_sound_id": "Punishment sound ID.",
+            "punishment_sound_repeats": "Number of punishment sound repeats.",
+        }.items():
+            add(column, description, [int(row.get(column, 0) or 0) for row in rows], "int64")
+        for column, description in {
+            "dmts_light_timing_extension_s": "Extension of the DMTS timeline in seconds.",
+            "punishment_sound_gain": "Requested punishment sound gain multiplier.",
+            "punishment_sound_duration_s": "Punishment sound duration in seconds.",
+        }.items():
+            add(column, description, [float(row.get(column, 0) or 0) for row in rows], "float64")
+        for column, description in {
+            "dmts_light_trial_id": "DMTS light controller trial identifier.",
+            "dmts_light_fingerprint": "DMTS light stimulus fingerprint.",
+            "dmts_light_error": "DMTS light controller error text.",
+            "punishment_sound_file": "Punishment sound source file.",
+            "punishment_sound_status": "Punishment sound playback status.",
+            "punishment_sound_error": "Punishment sound playback error text.",
+            "punishment_sound_request": "Punishment sound playback request identifier.",
+        }.items():
+            add(column, description, [str(row.get(column, "")) for row in rows], "U")
+        add("HMCF", "Behavioral outcome: Hit, Miss, Correct, FalseAlarm, or empty.",
+            [self.nwb_contract_hmcf(row) for row in rows], "U")
+        add("result_type", "Task outcome or status from the trial log.",
+            [str(row.get("ResultType", "")) for row in rows], "U")
+        add("trial_type", "Task-specific trial type code from the trial log.",
+            [self.nwb_contract_trial_type(row) for row in rows], "int64")
 
     def build_nwb_contract_parameters(self, rate, exported_trial_count=None):
         params = self.get_current_parameters()
@@ -5339,6 +5721,10 @@ class BehaviorAcquisitionApp(tk.Tk):
             ("NWBExportedTrials", exported_trial_count if exported_trial_count is not None else len(self.trial_rows)),
             ("NWBOriginalTrialRows", len(self.trial_rows)),
             ("NWBTrialAnchor", "sound_epoch_start_or_trigger_time"),
+            ("NWBExporter", "pyBEHAVIOR_v8.py"),
+            ("NWBTrialInterval", "trigger_time_s_to_task_state_trial_end_s"),
+            ("NWBSessionClock", "host_clock_at_acquisition_start" if self.acq_start_wall_time is not None
+             else "export_clock_fallback"),
         ]
         if self.parameter_rows:
             latest = self.parameter_rows[-1]
@@ -5363,6 +5749,8 @@ class BehaviorAcquisitionApp(tk.Tk):
             "/acquisition/BehaviorSignal/data",
             "/acquisition/IRFork/data",
             "/intervals/trials/id",
+            "/intervals/trials/start_time",
+            "/intervals/trials/stop_time",
             "/intervals/trials/trigger_time_s",
             "/intervals/trials/crossing_duration_s",
             "/intervals/trials/trial_end_s",
@@ -5382,6 +5770,8 @@ class BehaviorAcquisitionApp(tk.Tk):
 
             trial_count = len(h5f["/intervals/trials/id"])
             aligned_paths = (
+                "/intervals/trials/start_time",
+                "/intervals/trials/stop_time",
                 "/intervals/trials/trigger_time_s",
                 "/intervals/trials/crossing_duration_s",
                 "/intervals/trials/trial_end_s",
@@ -5427,11 +5817,8 @@ class BehaviorAcquisitionApp(tk.Tk):
 
             anchor_count = int((h5f["/acquisition/TrialType/data"][()] == 99).sum())
             if anchor_count != trial_count:
-                raise RuntimeError(
-                    f"NWB contract trial anchor count mismatch: {anchor_count} anchors for {trial_count} trial rows."
-                )
-            if trial_count and anchor_count == 0:
-                raise RuntimeError("NWB contract TrialType trace has trials but no value 99 anchors.")
+                self.log(f"NWB TrialType compatibility trace contains {anchor_count} distinct 100 ms "
+                         f"anchors for {trial_count} intervals. Use the trials table for exact timing.")
 
     def decode_hdf5_string(self, value):
         if isinstance(value, bytes):
@@ -5565,15 +5952,9 @@ class BehaviorAcquisitionApp(tk.Tk):
         rows = []
         for row in self.trial_rows:
             anchor_s = self.nwb_contract_trial_anchor_s(row, sound_epochs)
-            if anchor_s is None or anchor_s >= duration_s:
+            if anchor_s is None or not 0 <= anchor_s < duration_s:
                 continue
             rows.append(row)
-        skipped = len(self.trial_rows) - len(rows)
-        if skipped:
-            self.log(
-                f"NWB export skipped {skipped} trial rows outside the continuous recording "
-                f"duration ({duration_s:.3f} s)."
-            )
         return rows
 
     def nwb_contract_trial_anchor_s(self, row, sound_epochs):
@@ -5851,6 +6232,11 @@ class BehaviorAcquisitionApp(tk.Tk):
         width = max(520, canvas.winfo_width())
         height = max(320, canvas.winfo_height())
         completed = [row for row in self.trial_rows if row.get("ResultType")]
+        passive_session = any(str(row.get("TrialType", "")).endswith(" Passive") for row in self.trial_rows)
+        if passive_session or (not self.trial_rows and self.is_passive_task()):
+            draw_middle = self._draw_passive_lick_panel
+        else:
+            draw_middle = self._draw_rate_panel
         show_upcoming = (not self.is_lever_task()
                          and not self.is_tac_family_task() and height >= 480)
         if not completed and not show_upcoming:
@@ -5896,7 +6282,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             rate_bottom = height - (166 if show_upcoming else 36)
             crossing_bottom = min(height - 160, max(220, int(height * 0.48)))
             self._draw_recent_trial_strip(canvas, completed, left, main_right, recent_top, recent_bottom)
-            self._draw_rate_panel(canvas, completed, left, main_right, rate_top, rate_bottom)
+            draw_middle(canvas, completed, left, main_right, rate_top, rate_bottom)
             if show_upcoming:
                 self._draw_upcoming_trials(canvas, left, main_right, height - 126, height - 24)
             self._draw_condition_panel(canvas, completed, condition_left, crossing_left - 24, recent_top, height - 36)
@@ -5916,7 +6302,7 @@ class BehaviorAcquisitionApp(tk.Tk):
 
         self._draw_recent_trial_strip(canvas, completed, left, right, raster_top, raster_bottom)
 
-        self._draw_rate_panel(canvas, completed, left, right, rate_top, rate_bottom)
+        draw_middle(canvas, completed, left, right, rate_top, rate_bottom)
         if show_upcoming:
             self._draw_upcoming_trials(canvas, left, right, height - 126, height - 24)
         if condition_left is not None:
@@ -6232,6 +6618,56 @@ class BehaviorAcquisitionApp(tk.Tk):
             canvas.create_text(center_x, bottom - 22, text=label, anchor="n", fill="#333333", font=("Segoe UI", 8))
             canvas.create_text(center_x, bottom - 8, text=f"n={len(values)}", anchor="n", fill="#555555", font=("Segoe UI", 8))
 
+    def _draw_passive_lick_panel(self, canvas, rows, left, right, top, bottom):
+        trials = [
+            (row["trial"], float(row["trigger_time_s"]), float(row["trial_end_s"]))
+            for row in rows
+            if str(row.get("TrialType", "")).endswith(" Passive") and row.get("trial_end_s")
+        ]
+        if bottom <= top or right <= left:
+            return
+        canvas.create_text(left, top - 28, text="Passive licks by trial", anchor="w", fill="#333333")
+        canvas.create_rectangle(left, top, right, bottom, outline="#dddddd")
+        if not trials or self.passive_lick_recorded_through_s is None:
+            message = "Lick input unavailable" if trials else "No completed Passive trials yet"
+            canvas.create_text((left + right) / 2, (top + bottom) / 2, text=message, fill="#666666")
+            return
+
+        window_s = max(5.0, max(end - start for _, start, end in trials))
+        scale = (right - left) / window_s
+        row_height = (bottom - top) / len(trials)
+        tick_count = max(1, min(6, (bottom - top) // 14))
+        tick_step = math.ceil(len(trials) / tick_count)
+        licks = self.passive_lick_onsets
+        rewards = sorted(start for start, _ in self.full_trigger_pulses)
+        for index, (trial_number, start, end) in enumerate(trials):
+            y0, y1 = top + index * row_height, top + (index + 1) * row_height
+            coverage_end = max(start, min(end, self.passive_lick_recorded_through_s))
+            if coverage_end - start < window_s:
+                coverage_x = left + (coverage_end - start) * scale
+                canvas.create_rectangle(coverage_x, y0, right, y1, fill="#eeeeee", outline="")
+            for times, stop, color, width in (
+                (licks, coverage_end, "#222222", 1),
+                (rewards, end, "#d97904", 2),
+            ):
+                first, last = bisect_left(times, start), bisect_left(times, stop)
+                for onset in times[first:last]:
+                    x = left + (onset - start) * scale
+                    canvas.create_line(x, y0, x, max(y0 + 1, y1), fill=color, width=width)
+            if index % tick_step == 0:
+                canvas.create_text(left - 8, (y0 + y1) / 2, text=str(trial_number), anchor="e",
+                                   fill="#555555", font=("Segoe UI", 8))
+        for tick in range(5):
+            offset = window_s * tick / 4
+            x = left + offset * scale
+            canvas.create_line(x, bottom, x, bottom + 4, fill="#999999")
+            canvas.create_text(x, bottom + 11, text=f"{offset:.3g}", fill="#555555", font=("Segoe UI", 8))
+        canvas.create_text((left + right) / 2, bottom + 24, text="Time from trial start (s)",
+                           fill="#555555", font=("Segoe UI", 8))
+        canvas.create_text(left, top - 11, text="Trial", anchor="w", fill="#555555", font=("Segoe UI", 8))
+        canvas.create_text(right, top - 11, text="Black  Lick    Orange  Reward", anchor="e",
+                           fill="#555555", font=("Segoe UI", 8))
+
     def _draw_rate_panel(self, canvas, rows, left, right, top, bottom):
         canvas.create_rectangle(left, top, right, bottom, outline="#dddddd")
         for fraction in (0.0, 0.5, 1.0):
@@ -6305,11 +6741,13 @@ class BehaviorAcquisitionApp(tk.Tk):
             coords.extend((x, y))
         canvas.create_line(*coords, fill=color, width=3, smooth=True)
 
-    def draw_plot(self, times, values, signal_traces=None, stim_trigger_edges=None):
+    def draw_plot(self, times, values, signal_traces=None, stim_trigger_edges=None, soundcopy_values=None):
         width = max(10, self.plot_canvas.winfo_width())
         height = max(10, self.plot_canvas.winfo_height())
         if not times or not values:
             return
+        show_soundcopy = soundcopy_values is not None and height >= 170 and np is not None
+        soundcopy_times = times if show_soundcopy else None
         max_points = 1200
         step = max(1, len(values) // max_points)
         times = times[::step]
@@ -6331,6 +6769,8 @@ class BehaviorAcquisitionApp(tk.Tk):
             values = [value - behavior_baseline for value in values]
             prepared_signal_traces.append(("Behavior signal", values, "#1f77b4", behavior_baseline))
         min_t, max_t = times[0], times[-1] if times[-1] != times[0] else times[0] + 1
+        if show_soundcopy and soundcopy_times[-1] > min_t:
+            max_t = soundcopy_times[-1]
         plotted_values = [value for _label, trace_values, _color, _baseline in prepared_signal_traces for value in trace_values]
         min_v, max_v = min(plotted_values), max(plotted_values)
         overlay_min_v, overlay_max_v = 0.0, 1.0
@@ -6349,7 +6789,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         if visible_trial_state:
             overlay_min_v = min(overlay_min_v, 0.0)
             overlay_max_v = max(overlay_max_v, 1.0)
-        if visible_sound:
+        if visible_sound and not show_soundcopy:
             for sound_output in self.sound_outputs:
                 start_s, sound_fs, sound_values = sound_output[:3]
                 sound_end = start_s + len(sound_values) / sound_fs
@@ -6374,13 +6814,14 @@ class BehaviorAcquisitionApp(tk.Tk):
         right_pad = 52
         top_pad = 12
         show_stim = stim_trigger_edges is not None and height >= 80
-        bottom_pad = 56 if show_stim else 34
+        soundcopy_height = 66 if show_soundcopy else 0
+        bottom_pad = (56 if show_stim else 34) + soundcopy_height
         plot_width = max(1, width - left_pad - right_pad)
         plot_height = max(1, height - top_pad - bottom_pad)
         x_axis_y = height - bottom_pad
         right_axis_x = left_pad + plot_width
         trace_signature = tuple((label, color) for label, _trace_values, color, _baseline in prepared_signal_traces[:3])
-        static_signature = (width, height, trace_signature, self.auto_scale.get(), show_stim)
+        static_signature = (width, height, trace_signature, self.auto_scale.get(), show_stim, show_soundcopy)
         self.plot_fast_frame_count += 1
         full_redraw = (
             self.plot_static_signature != static_signature
@@ -6434,6 +6875,9 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.draw_trial_state_trace(min_t, max_t, overlay_min_v, overlay_max_v, left_pad, plot_width, plot_height, x_axis_y)
         self.draw_trigger_trace(min_t, max_t, overlay_min_v, overlay_max_v, left_pad, top_pad, plot_width, plot_height, x_axis_y)
         self.draw_sound_trace(min_t, max_t, overlay_min_v, overlay_max_v, left_pad, plot_width, plot_height, x_axis_y)
+        if show_soundcopy:
+            self.draw_soundcopy_strip(soundcopy_times, soundcopy_values, min_t, max_t,
+                                      left_pad, plot_width, x_axis_y + 36)
         if show_stim:
             self.draw_stim_trigger_strip(stim_trigger_edges, min_t, max_t, left_pad, plot_width, height)
         for _label, trace_values, color, _baseline in prepared_signal_traces:
@@ -6446,21 +6890,58 @@ class BehaviorAcquisitionApp(tk.Tk):
                 self.plot_canvas.create_line(*points, fill=color, width=2, tags=("plot_dynamic",))
         self.draw_since_last_trial_timer(max_t, width)
 
-    def draw_stim_trigger_strip(self, edges, min_t, max_t, left_pad, plot_width, height):
+    def draw_soundcopy_strip(self, times, values, min_t, max_t, left, width, top):
+        samples = np.asarray(values, dtype=float)
+        if samples.size == 0:
+            return
+        # Sample timestamps can span only part of the window during startup.
+        columns = np.clip(((np.asarray(times) - min_t) * (width / (max_t - min_t))).astype(int), 0, width - 1)
+        valid = np.isfinite(samples)
+        samples, columns = samples[valid], columns[valid]
+        if samples.size == 0:
+            return
+        starts = np.r_[0, np.flatnonzero(columns[1:] != columns[:-1]) + 1]
+        minima = np.minimum.reduceat(samples, starts)
+        maxima = np.maximum.reduceat(samples, starts)
+        low = min(0.0, float(minima.min()))
+        high = max(0.0, float(maxima.max()))
+        if low == high:
+            low, high = -1.0, 1.0
+        lane_top, lane_bottom = top + 16, top + 60
+        height_scale = (lane_bottom - lane_top) / (high - low)
+        zero_y = lane_bottom + low * height_scale
+        tags = ("plot_dynamic",)
         color = "#087E83"
+        self.plot_canvas.create_line(left, zero_y, left + width, zero_y, fill="#cbd5e1", tags=tags)
+        channel = self.connections["sound_copy_input"]
+        self.plot_canvas.create_text(left, top, anchor="nw", tags=tags, fill=color,
+                                     text=f"SoundCopy {channel}  {low:.2f} to {high:.2f} V")
+        x = left + columns[starts] + 0.5
+        y_high = lane_bottom - (maxima - low) * height_scale
+        y_low = lane_bottom - (minima - low) * height_scale
+        points = np.column_stack((x, y_high, x, np.maximum(y_high + 1, y_low))).ravel()
+        self.plot_canvas.create_line(*points.tolist(), fill=color, tags=tags)
+
+    def draw_stim_trigger_strip(self, edges, min_t, max_t, left_pad, plot_width, height):
+        is_passive = self.is_passive_task()
+        color = "#7341a1" if is_passive else "#087E83"
         low_y, high_y = height - 5, height - 16
         y = low_y
         points = [left_pad, y]
         for sample_s, high in edges:
             if sample_s > max_t:
                 break
-            x = left_pad + (max(sample_s, min_t) - min_t) / (max_t - min_t) * plot_width
             next_y = high_y if high else low_y
+            if sample_s < min_t:
+                y = points[1] = next_y
+                continue
+            x = left_pad + (sample_s - min_t) / (max_t - min_t) * plot_width
             points.extend((x, y, x, next_y))
             y = next_y
         points.extend((left_pad + plot_width, y))
         self.plot_canvas.create_line(*points, fill=color, width=1, tags=("plot_dynamic",))
-        self.plot_canvas.create_text(left_pad, height - 18, text=f"StimTrigger {self.connections['stim_trigger_input']}", anchor="sw",
+        label = "StimTrigger copy" if is_passive else "StimTrigger"
+        self.plot_canvas.create_text(left_pad, height - 18, text=f"{label} {self.connections['stim_trigger_input']}", anchor="sw",
                                      fill=color, font=("Segoe UI", 8), tags=("plot_dynamic",))
 
     def draw_dmts_window_markers(self, min_t, max_t, left_pad, top_pad, plot_width, x_axis_y):

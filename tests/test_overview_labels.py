@@ -15,6 +15,7 @@ class TaskLabelTests(unittest.TestCase):
             app=SimpleNamespace(**{n.attr:MagicMock(name=n.attr) for n in ast.walk(node)
                 if isinstance(n,ast.Attribute) and isinstance(n.value,ast.Name) and n.value.id=='self'})
             app.is_lever_task.return_value=False
+            app.is_passive_task.return_value=False
             app.is_dmts_task.return_value=task=='dmts'
             app.is_tac_task.return_value=task=='tac'
             app.is_tac_pretraining_task.return_value=False

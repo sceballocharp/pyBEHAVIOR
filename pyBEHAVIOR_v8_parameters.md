@@ -35,7 +35,7 @@ These are shared by every protocol tab.
 | --- | --- | --- |
 | `UserName` | User | User/session owner name used in the output path. |
 | `MouseId` | Mouse ID | Mouse identifier, saved under `M<MouseId>`. |
-| `ProjectName` | Project | Project label stored with the session metadata. |
+| `ProjectName` | Project | Project label stored in session metadata and used as the folder between the user and mouse folders. |
 | `NICard_filename` | NI script | Path to the NI setup script. |
 | `Sound_filename` | Sound file | Path to the sound `.mat` or `.wav` file. |
 | `frec` | Acquisition rate Hz | Acquisition sampling rate in Hz. |

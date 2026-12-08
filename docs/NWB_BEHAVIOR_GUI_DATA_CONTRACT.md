@@ -2,6 +2,25 @@
 
 This document describes the NWB/HDF5 layout expected by the current behavior GUI and analysis code. A writer that follows this contract should produce NWB files that can be loaded by `load_session_data_fromFile()` without changing `behavior_gui_v6.py`, `behavior_gui_v7.py`, `behavior_functions.py`, or `behavior_plots.py`.
 
+## Open a Current Export with PyNWB
+
+```python
+from pynwb import NWBHDF5IO
+
+with NWBHDF5IO("session.nwb", "r", load_namespaces=True) as io:
+    nwb = io.read()
+    trials = nwb.trials.to_dataframe()
+    parameters = nwb.acquisition["Parameters"].to_dataframe()
+    behavior = nwb.acquisition["BehaviorSignal"].data[:]
+    sound_copy = nwb.stimulus["SoundCopy"].data[:]
+    if "TrialsWithoutIntervals" in nwb.scratch:
+        incomplete = nwb.scratch["TrialsWithoutIntervals"].to_dataframe()
+```
+
+Read signal arrays while the file is open. The exporter uses core `TimeSeries`, `TimeIntervals`, and an HDMF `DynamicTable` for `Parameters`. It validates the schema and checks that PyNWB can reopen the temporary file before publishing it.
+
+Older pyBEHAVIOR exports can contain untyped trial and parameter groups. Those files may still be accessible with the HDF5-based loader described below. A PyNWB migration should create a separate derivative and verify preservation of the original fields and timing. For legacy sound files that declare `ndx-sound`, explicitly import the compatible extension before opening. The compatibility report verified `ndx_sound` 0.3.0 with PyNWB 4.2.0 for the reported legacy sound fixture.
+
 ## Loader Entry Point
 
 The GUI loads NWB files through:
@@ -73,15 +92,17 @@ so each sample in `TrialType/data` corresponds to 100 ms.
 
 ### Trial Table Datasets
 
-Current v7 exports also save these numeric, per-trial datasets in seconds:
+Current v8 exports save these numeric per-trial datasets in seconds.
 
 | Dataset under `/intervals/trials/` | Meaning |
 | --- | --- |
+| `start_time` | Standard NWB interval start, copied from the logged trial trigger. |
+| `stop_time` | Standard NWB interval stop, copied from the task-state trial end. |
 | `trigger_time_s` | Trial trigger time on the acquisition clock. |
 | `crossing_duration_s` | Recorded response duration; for lever trials, time from the initial upward crossing to the accepted downward crossing. |
 | `trial_end_s` | Recorded trial end on the acquisition clock; for normal lever releases, this is the release debounce confirmation time. |
 
-Missing or unfinished values are stored as `NaN`, not zero. For normally completed lever trials, the downward crossing time is `trigger_time_s + crossing_duration_s`. Manually stopped trials can end without a confirmed release. Older NWB exports may lack these datasets; existing files are not updated automatically.
+Missing optional timing values are stored as `NaN`. Rows without valid intervals are stored in the typed scratch table `TrialsWithoutIntervals`. For normally completed lever trials, the downward crossing time is `trigger_time_s + crossing_duration_s`. Manually stopped trials can end without a confirmed release. The task-state stop can precede punishment playback and the inter-trial interval. Use the standard interval columns for timing analysis and the 10 Hz marker trace for legacy display.
 
 ```text
 /intervals/trials/id
@@ -104,12 +125,13 @@ ResultsTable = pd.DataFrame({
 })
 ```
 
-Required string values:
+Current outcome strings and trial codes include the following legacy equivalents.
 
 ```text
 /intervals/trials/trial_type:
-    "Go"   -> TrialType = 1
-    "NoGo" -> TrialType = 2
+    0          -> DMTS blank
+    1 or "Go"  -> TrialType = 1
+    2 or "NoGo" -> TrialType = 2
 
 /intervals/trials/HMCF:
     "Hit"        -> Hit = 1
@@ -302,16 +324,12 @@ t_start_rw = marker_sample_in_TrialType_data * trial_bin_s * fe
 
 To create NWB files that the current GUI can analyze without code changes:
 
-1. Save all required HDF5 paths listed above.
-2. Use UTF-8 byte/string arrays for `HMCF`, `trial_type`, parameter keys, parameter values, and `file_create_date`.
-3. Use `trial_type` strings exactly `"Go"` and `"NoGo"`.
-4. Use `HMCF` strings exactly `"Hit"`, `"Miss"`, `"Correct"`, and `"FalseAlarm"`.
-5. Save continuous IR data at `/acquisition/IRFork/data`.
-6. Save continuous sound data at `/stimulus/presentation/SoundCopy/data`.
-7. Save trial anchor markers as value `99` in `/acquisition/TrialType/data`.
-8. Keep `/intervals/trials/id`, `/intervals/trials/sound_ids`, `/intervals/trials/HMCF`, and `/intervals/trials/trial_type` aligned row-by-row.
-9. Ensure `len(/intervals/trials/id)` equals the number of behavioral trials.
-10. Use Go/NoGo trial coding that maps to `TrialType == 1` and `TrialType == 2` after loading.
+1. Use PyNWB to serialize the signals and both typed tables at the paths above.
+2. Keep stable, unique trial IDs, aligned trial columns, and finite interval boundaries with `stop_time >= start_time`.
+3. Store the task-specific `trial_type` as an integer and `HMCF` as UTF-8 text. An empty `HMCF` represents an unscored outcome. The `result_type` column preserves the original task outcome or status.
+4. Store parameter keys and values as UTF-8 text. Let PyNWB generate `file_create_date`.
+5. Keep the compatibility behavior and sound paths and use value `99` for markers in the 10 Hz `TrialType` trace.
+6. Validate the schema, reopen with PyNWB, and check the required object counts and compatibility datasets.
 
 ## Notes for Future Robustness
 

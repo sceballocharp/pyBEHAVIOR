@@ -25,7 +25,7 @@ Important conventions:
 - Hardware and simulation samples flow through `acquisition_loop() -> handle_data() -> check_trigger()`.
 - All GUI drawing and logging should happen through `plot_queue`, then `_drain_plot_queue()` on the Tk main thread.
 - Trial rows are appended by `create_trial()` and finalized by task-specific finish functions.
-- Session files are created under `save_root/UserName/behavior_data/M<MouseId>/<YYYYMMDD>/<HHMMSS>_Data`.
+- Session files are created under `SaveRoot/UserName/ProjectName/M<MouseId>/<YYYYMMDD>/<HHMMSS>_<ProjectName>_Data`. The startup root is `\\helix.pasteur.fr\projects\Bathellierlab\Data\Behavior`.
 - `parameters.dat`, `Parameters.csv`, `TrialLog.csv`, `TrialLog.tsv`, binary streams, and NWB export must stay mutually consistent.
 
 ## Current Protocol Families

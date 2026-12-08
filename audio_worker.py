@@ -1,5 +1,6 @@
 """Single-owner, cancellable audio playback without Tk or acquisition calls."""
 from dataclasses import dataclass, field
+from contextlib import nullcontext
 import queue
 import threading
 import time
@@ -18,6 +19,7 @@ class AudioJob:
     simulation: bool = False
     token: str = field(default_factory=lambda: str(uuid4()))
     channel: str = "ao0"
+    marker: object = None
 
 
 def play_audio(job, cancel, started):
@@ -41,15 +43,16 @@ def play_audio(job, cancel, started):
             task.write(job.signal.tolist(), auto_start=False)
             if cancel.is_set():
                 return
-            task.start()
-            was_started = True
-            started(time.perf_counter())
-            deadline = time.perf_counter() + max(2.0, len(job.signal) / job.rate + 1.0)
-            while not cancel.is_set() and not task.is_task_done():
-                if time.perf_counter() >= deadline:
-                    raise TimeoutError('Audio output did not finish')
-                cancel.wait(0.01)
-            task.stop()
+            with job.marker() if job.marker is not None else nullcontext():
+                task.start()
+                was_started = True
+                started(time.perf_counter())
+                deadline = time.perf_counter() + max(2.0, len(job.signal) / job.rate + 1.0)
+                while not cancel.is_set() and not task.is_task_done():
+                    if time.perf_counter() >= deadline:
+                        raise TimeoutError('Audio output did not finish')
+                    cancel.wait(0.01)
+                task.stop()
         finally:
             try:
                 task.close()

@@ -43,10 +43,10 @@ def validate_setting(name, text, context):
     if not text:
         return '' if name in OPTIONAL else 'Enter a value'
     if name == 'task_type':
-        allowed = {'classicgonogo', 'gonogo', 'go/nogo', 'go nogo', 'lever', 'dmts',
+        allowed = {'classicgonogo', 'gonogo', 'go/nogo', 'go nogo', 'lever', 'dmts', 'passive',
                    'tac', '2ac', 'twoalternatechoice', 'twoalternativechoice',
                    'tacpretraining', 'tac_pretraining', 'tac-pretraining', 'tacshaping'}
-        return '' if text.lower() in allowed else 'Use ClassicGoNoGo, DMTS, Lever or tAC'
+        return '' if text.lower() in allowed else 'Use ClassicGoNoGo, DMTS, Lever, Passive or tAC'
     if name in TEXT:
         if '\n' in text or '\r' in text:
             return 'Use a single line'
@@ -95,12 +95,13 @@ def validate_setting(name, text, context):
             if len(values) != 2 or any(v > 1 for v in values) or not math.isclose(sum(values), 1, abs_tol=1e-9, rel_tol=0):
                 return 'Two probabilities; sum must be 1'
         elif name == 'sequence_weights':
-            try:
-                ids = numbers(context.get('sequence_values', ''), integer=True)
-            except ValueError:
-                return 'Finish the sequence IDs first'
-            if len(values) != len(ids):
-                return 'One weight per sequence value'
+            if context.get('task_type', '').strip().lower() != 'passive':
+                try:
+                    ids = numbers(context.get('sequence_values', ''), integer=True)
+                except ValueError:
+                    return 'Finish the sequence IDs first'
+                if len(values) != len(ids):
+                    return 'One weight per sequence value'
             if sum(values) <= 0:
                 return 'At least one weight must be positive'
         elif context.get('task_type', '').strip().lower() == 'dmts' and any(v not in (0, 1, 2) for v in values):

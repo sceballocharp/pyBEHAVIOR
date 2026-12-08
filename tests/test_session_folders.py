@@ -14,7 +14,8 @@ class SessionFolderTests(unittest.TestCase):
     def make_app(self, root):
         names = {'ensure_session_folder', 'prepare_session_folder',
                  'open_behavior_signal_file', 'close_behavior_signal_file', 'start_live',
-                 'build_session_folder_path'}
+                 'build_session_folder_path', 'get_project_folder', 'get_project_folder_name',
+                 'get_braincodec_health_scan_download_dir'}
         methods = load_methods('pyBEHAVIOR_v8.py', names)
         methods['datetime'] = Mock()
         methods['datetime'].now.return_value = datetime(2026, 10, 27, 12, 0, 0)
@@ -65,8 +66,10 @@ class SessionFolderTests(unittest.TestCase):
             root = Path(folder)
             app = self.make_app(root)
             _, path = app.build_session_folder_path()
-            self.assertEqual(Path(path), root / 'User' / 'behavior_data' / 'M99' /
+            self.assertEqual(Path(path), root / 'User' / 'DMTS' / 'M99' /
                              '20261027' / '120000_DMTS_Data')
+            self.assertEqual(Path(app.get_braincodec_health_scan_download_dir()),
+                             root / 'User' / 'DMTS' / 'M99' / 'health_scans' / '20261027')
 
     def test_project_name_is_safe_and_empty_name_has_fallback(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -75,10 +78,12 @@ class SessionFolderTests(unittest.TestCase):
                 ('', 'UnnamedProject'), (' . ', 'UnnamedProject'),
                 (' .DMTS:/\\<>"|?*\x00\x1f. ', 'DMTS' + '_' * 11),
                 ('Training A', 'Training A'),
+                ('CON.txt', '_CON.txt'),
             ):
                 with self.subTest(project=name):
                     app.project_name.set(name)
                     _, path = app.build_session_folder_path()
+                    self.assertEqual(Path(path).parents[2].name, expected)
                     self.assertEqual(Path(path).name, f'120000_{expected}_Data')
                     app.prepare_session_folder()
                     self.assertTrue(Path(app.exp_folder).is_dir())

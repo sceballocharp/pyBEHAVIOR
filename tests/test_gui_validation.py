@@ -76,6 +76,19 @@ class ValidationTests(unittest.TestCase):
             self.assertTrue(validate_setting('channels', text, {}), text)
         self.assertTrue(validate_setting('tac_left_channel', 'ai0', {'tac_right_channel': 'ai0'}))
 
+    def test_passive_task_type_commits_from_protocol_and_direct_edit(self):
+        settings = ValidatedSettings()
+        settings.external('task_type', 'Passive')
+        self.assertEqual(settings.active['task_type'], 'Passive')
+        self.assertFalse(settings.errors.get('task_type'))
+        settings.edit('task_type', 'Lever')
+        settings.edit('task_type', 'passive')
+        self.assertEqual(settings.active['task_type'], 'passive')
+        self.assertFalse(settings.errors.get('task_type'))
+        self.assertFalse(validate_setting('sequence_weights', '1 0', {
+            'task_type': 'Passive', 'sequence_values': '1 2 0',
+        }))
+
     def test_sound_ranges_and_dmts_codes(self):
         self.assertFalse(validate_setting('dmts_sound_ids', '1:16, 20-25; 30', {}))
         for text in ('1:', '0:10', 'one', '1::5'):
@@ -143,6 +156,7 @@ class EntryBindingTests(unittest.TestCase):
             'read_parameters_file', 'classify_trial_sound', 'apply_imported_parameters'})
         methods.update(math=math, random=random)
         app = SimpleNamespace(is_lever_task=lambda: False, is_dmts_task=lambda: False,
+                              is_passive_task=lambda: False,
                               is_tac_family_task=lambda: False, is_tac_task=lambda: False,
                               is_tac_pretraining_task=lambda: False,
                               ensure_sequence_controls=Mock(), update_sequence_display=Mock(),

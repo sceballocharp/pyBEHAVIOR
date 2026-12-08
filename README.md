@@ -24,7 +24,7 @@ The current v8 runtime supports four behavior families:
 - Plots live behavior signals, task-specific lick traces, ITI shading, reward pulses, trial state, and lightweight sound epoch bars.
 - Writes `BehaviorSignal.bin`, `SoundCopy.bin`, `TrialState.bin`, and tAC `LeftLick.bin`/`RightLick.bin` streams when enabled.
 - Logs `parameters.dat`, `Parameters.csv`, and `TrialLog.csv`.
-- Saves NWB files when `pynwb` is installed.
+- Saves PyNWB-readable NWB files with typed trials and session parameters.
 - Provides a results figure window for online trial summaries.
 
 ## Main Files
@@ -71,8 +71,10 @@ run_protocol_generator.bat
 5. Generate or regenerate the closed-loop sequence.
 6. Press **Start Live**.
 7. Monitor the live traces, event overlays, logs, and results window.
-8. Press **Stop** to close acquisition and file handles.
-9. Use **Save NWB** if the session should be exported after acquisition.
+8. Press **Stop** to close acquisition and file handles. With **NWB** selected, the program exports the session automatically.
+9. Use **Save NWB** to export manually from the session's recorded binary data.
+
+The default **Save root** is `\\helix.pasteur.fr\projects\Bathellierlab\Data\Behavior`. Sessions are organized by user, project, mouse, date, and start time. See [Saving Data](docs/saving-data/README.md) for the full folder layout and [NWB Data Contract](docs/NWB_BEHAVIOR_GUI_DATA_CONTRACT.md#open-a-current-export-with-pynwb) for a PyNWB read example.
 
 ## Braincodec Classic Go/No-Go Workflow
 

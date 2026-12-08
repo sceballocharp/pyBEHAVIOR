@@ -112,11 +112,19 @@ When `Write BehaviorSignal.bin` is enabled, `open_behavior_signal_file()` opens:
 
 `handle_data()` writes continuous double-precision samples to those files. `TrialState.bin` is generated from `trial_state_intervals`, not acquired from hardware.
 
+## NWB Export
+
+The exporter writes `nwb.trials` as a PyNWB `TimeIntervals` table and `nwb.acquisition["Parameters"]` as an HDMF `DynamicTable`. The existing HDF5 paths for the trial columns and parameter key/value pairs remain available.
+
+Trial intervals use the logged `trigger_time_s` and `trial_end_s` on the acquisition clock. The task-state end can precede post-trial punishment and the inter-trial interval. Rows without valid intervals are available in `nwb.scratch["TrialsWithoutIntervals"]` when present. The 10 Hz `TrialType` trace remains available for legacy displays. Use the trials table for full-resolution timing.
+
+The exporter checks the NWB schema and reopens the temporary file with PyNWB before publishing it. These exports use core signal types and require no sound extension.
+
 ## Extension Notes
 
 - Add new live signal streams in `handle_data()` and close them in `close_behavior_signal_file()`.
 - If a new signal needs plotting, also update the plotting scale and legend.
-- If a new signal needs NWB export, update `save_nwb()`, `write_nwb_contract_hdf5()`, and validation.
+- If a new signal needs NWB export, update `save_nwb()` and its validation.
 - Keep acquisition-time decisions based on sample time, not wall-clock GUI time.
 
 

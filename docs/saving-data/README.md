@@ -4,13 +4,15 @@ This document describes files written by `pyBEHAVIOR_v8.py` and the export contr
 
 ## Session Folder
 
-`prepare_session_folder()` creates the session path:
+The GUI's **Save root** defaults to `\\helix.pasteur.fr\projects\Bathellierlab\Data\Behavior`. Set **User**, **Project**, and **Mouse** before starting. The program creates this session path under the selected root.
 
 ```text
-<SaveRoot>/<UserName>/behavior_data/M<MouseId>/<YYYYMMDD>/<HHMMSS>_Data
+<SaveRoot>\<UserName>\<ProjectName>\M<MouseId>\<YYYYMMDD>\<HHMMSS>_<ProjectName>_Data
 ```
 
-It also writes `parameters.dat` and initializes:
+Windows-invalid characters in the project name are replaced with underscores. A blank project name uses `UnnamedProject`. If a session folder already exists, the program adds a suffix such as `_001` before `_Data`. Braincodec health scans use the same user, project, and mouse folders, followed by `health_scans\<YYYYMMDD>`.
+
+`prepare_session_folder()` writes `parameters.dat` and initializes the log paths.
 
 - `trial_log_path`
 - `parameters_log_path`
@@ -85,7 +87,7 @@ Current binary streams:
 - `BehaviorSignal.bin`: selected behavior signal used for trial detection and scoring.
 - `LeftLick.bin`: Left lick signal for dual-lick tasks.
 - `RightLick.bin`: Right lick signal for dual-lick tasks.
-- `SoundCopy.bin`: sound-copy signal, or zeros when the column is unavailable.
+- `SoundCopy.bin`: acquired sound-copy samples when a sound-copy column is available.
 - `TrialState.bin`: synthetic trial-state trace.
 
 ## Sound And Reward Event State
@@ -99,14 +101,14 @@ These in-memory lists support plotting and export:
 
 `full_*` lists are session-wide. Non-full lists are windowed for live plotting.
 
-Live plotting uses `sound_outputs` as onset/offset epochs and draws each visible sound as a lightweight green rectangle. `SoundCopy.bin` contains acquired samples. NWB SoundCopy prefers the recorded trace when it contains a usable signal and otherwise reconstructs the trace from the recorded output epochs.
+Live plotting shows playback intervals as green bars. The analog SoundCopy input defaults to `ai5` and is saved to `SoundCopy.bin` during binary recording. NWB uses the captured samples when available and otherwise exports an amplitude envelope derived from software playback records.
 
 ## NWB Export
 
 Main functions:
 
 - `save_nwb(silent=False)`
-- `write_nwb_contract_hdf5(path, rate, trial_rows)`
+- `add_nwb_contract_tables(nwbfile, rate, sample_count, sound_epochs)`
 - `build_nwb_contract_parameters(rate, exported_trial_count=None)`
 - `validate_nwb_contract_hdf5(path)`
 - `get_nwb_contract_trial_rows(sample_count, rate, sound_epochs)`
@@ -114,11 +116,11 @@ Main functions:
 - `build_contract_sound_traces(sample_count, rate, sound_epochs)`
 - `build_contract_trial_type_trace(ir_sample_count, ir_rate, trial_rows, sound_epochs)`
 
-`save_nwb()` first writes an NWB file through PyNWB, then adds GUI-compatible HDF5 datasets and validates them.
+Selecting **NWB** as the output format exports on stop. **Save NWB** runs the same exporter manually. Export requires a saved behavior binary with samples. The exporter builds typed NWB objects, writes a temporary file, validates it against the NWB schema, reopens it with PyNWB, and checks the HDF5 compatibility paths before replacing the destination.
 
 ## NWB/HDF5 Compatibility Paths
 
-`validate_nwb_contract_hdf5()` expects paths such as:
+The exporter preserves these HDF5 paths. The compatibility check requires the core traces and tables. Optional acquisition traces depend on the session's recorded binary data.
 
 - `/acquisition/IRFork/data`
 - `/acquisition/BehaviorSignal/data`
@@ -127,22 +129,25 @@ Main functions:
 - `/acquisition/LeftLick/data` when `LeftLick.bin` exists.
 - `/acquisition/RightLick/data` when `RightLick.bin` exists.
 - `/stimulus/presentation/SoundCopy/data`
+- `/intervals/trials/start_time` and `/intervals/trials/stop_time`
 - `/acquisition/Parameters/key`
 - `/acquisition/Parameters/value`
 
-The NWB export keeps `/acquisition/IRFork/data` as a compatibility trace but also writes `/acquisition/BehaviorSignal/data` as the current descriptive name. Dual-lick sessions additionally write `/acquisition/LeftLick/data` and `/acquisition/RightLick/data` when the corresponding binary files are present. If new datasets are required by downstream tools, add them in `save_nwb()` or `write_nwb_contract_hdf5()` and update validation when they become mandatory.
+The NWB export writes the selected behavior signal at `/acquisition/BehaviorSignal/data` and at the compatibility path `/acquisition/IRFork/data`. Lick traces are exported when the corresponding binary files contain samples. The typed trials table and Parameters table preserve their HDF5 paths. Add new exported fields through the PyNWB objects and update validation when fields become mandatory.
 
 See the [NWB data contract](../NWB_BEHAVIOR_GUI_DATA_CONTRACT.md) for downstream compatibility paths.
 
-## Trial Anchors In NWB
+## Trial Timing in NWB
 
-The export code tries to align trial rows to sound epochs when available. `NWBTrialAnchor` is currently documented as:
+The `start_time` and `stop_time` columns in `nwb.trials` come from `trigger_time_s` and `trial_end_s`. Times are relative to acquisition start. Punishment playback and the inter-trial interval can extend past the task-state trial end. The session timestamps use the host clock captured at acquisition start when available. `NWBSessionClock` identifies the clock source.
+
+The separate 10 Hz `TrialType` display trace uses this `NWBTrialAnchor` policy.
 
 ```text
 sound_epoch_start_or_trigger_time
 ```
 
-Rows outside the continuous recording can be skipped during export, and the exported-trial count is stored in NWB parameters.
+Multiple anchors can fall in the same 100 ms bin. Use `nwb.trials` for full-resolution timing. Rows with unavailable or invalid boundaries or an anchor outside the recording are saved in `nwb.scratch["TrialsWithoutIntervals"]` when present. `NWBExportedTrials` counts the rows in `nwb.trials`, and `NWBOriginalTrialRows` counts the source rows.
 
 ## Data-Saving Pitfalls
 

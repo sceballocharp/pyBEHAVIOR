@@ -10,6 +10,8 @@ from types import MethodType, SimpleNamespace
 import unittest
 from unittest.mock import Mock, mock_open, patch
 
+from protocol_generator import PASSIVE_KEYS
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -19,7 +21,7 @@ def load_methods(filename, names):
     tree = ast.parse(source)
     nodes = [node for node in ast.walk(tree)
              if isinstance(node, ast.FunctionDef) and node.name in names]
-    namespace = {"os": os, "math": math, "APP_DIR": str(ROOT)}
+    namespace = {"os": os, "math": math, "APP_DIR": str(ROOT), "PASSIVE_KEYS": PASSIVE_KEYS}
     exec(compile(ast.Module(body=nodes, type_ignores=[]), filename, "exec"), namespace)
     return namespace
 
@@ -147,6 +149,24 @@ class LeverModeTests(unittest.TestCase):
                 app.evaluate_active_lever_trial(min(1.0, release - 0.001))
                 app.release(release)
                 self.assertEqual([c.args[0] for c in app.send_reward_pulses.call_args_list], [pulses] if pulses else [])
+
+    def test_single_cell_plays_only_the_selected_go_or_test_cell(self):
+        methods = load_methods("pyBEHAVIOR_v8.py", {"start_active_lever_trial", "play_next_lever_sound"})
+        for sound_id, trial_type, cutoff in [(4, "1 Lever-GO", 2), (10, "2 Lever-Test", None)]:
+            with self.subTest(trial_type=trial_type):
+                app = LeverHarness("bonus")
+                app.row.update(sound_id=sound_id, TrialType=trial_type)
+                app.sound_sequence_mode = Var("Single cell")
+                app.start_trial_state_interval = Mock()
+                app.play_sound_on_crossing = Var(True)
+                app.play_loaded_sound = Mock(return_value=2)
+                methods["start_active_lever_trial"](app, 0, 1)
+                for when in (0, 2, 3):
+                    methods["play_next_lever_sound"](app, when)
+                app.play_loaded_sound.assert_called_once_with(
+                    sound_id=sound_id, from_worker=True, start_s=0, stim_trigger=True,
+                )
+                self.assertEqual(app.active_lever_cutoff_s, cutoff)
 
     def test_lever_weighted_selection_and_trial_sound_snapshot(self):
         methods = load_methods("pyBEHAVIOR_v8.py", {"choose_lever_trial", "start_active_lever_trial", "play_next_lever_sound"})
