@@ -7,3 +7,7 @@ pynwb
 h5py
 pandas
 openpyxl
+Pillow
+opencv-python
+pyserial
+VmbPy

@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import numpy as np
 from scipy.io import savemat
@@ -14,6 +14,21 @@ from test_dmts_protocol_generator import GeneratorHarness, Variable
 
 
 class PassiveTests(unittest.TestCase):
+    def test_passive_reward_records_hardware_start_instead_of_scheduled_time(self):
+        valve = Mock()
+        app = SimpleNamespace(
+            get_reward_pulse_s=lambda side: 0.04, record_trigger_pulse=Mock(),
+            reward_task=valve, connections={"left_reward_output": "port2/line6"},
+            acq_start_perf=10, plot_queue=queue.Queue(), reward_pulse_count=0,
+        )
+        with patch("time.perf_counter", return_value=14.125), patch("time.sleep"):
+            end = BehaviorAcquisitionApp.send_output_pulse(
+                app, from_worker=True, start_s=4, record_actual_start=True,
+            )
+        app.record_trigger_pulse.assert_called_once_with(0.04, start_s=4.125)
+        self.assertAlmostEqual(end, 4.165)
+        self.assertEqual([call.args for call in valve.write.call_args_list], [(True,), (False,)])
+
     def test_overview_raster_aligns_licks_and_rewards_to_each_trial(self):
         app = SimpleNamespace(passive_lick_onsets=[], passive_lick_high=False,
                               passive_lick_recorded_through_s=None,
@@ -236,7 +251,7 @@ class PassiveTests(unittest.TestCase):
             start_active_trial=Mock(), make_trial_stimulus=Mock(), get_active_trial_row=lambda: row,
             set_trial_end_time=Mock(), end_trial_state_interval=Mock(), write_trial_log=Mock(),
             clear_active_trial=Mock(), plot_queue=queue.Queue(),
-            queue_passive_sound=Mock(), send_output_pulse=Mock(), record_sound_output=Mock(),
+            queue_passive_sound=Mock(), send_output_pulse=Mock(return_value=None), record_sound_output=Mock(),
             trigger_output_on_crossing=Mock(get=lambda: True), simulation_mode=Mock(get=lambda: False),
             get_reward_pulse_s=lambda: 0.05, get_current_trigger_threshold=lambda: 1.0,
         )
@@ -259,7 +274,7 @@ class PassiveTests(unittest.TestCase):
         app.send_output_pulse.assert_not_called()
         sample(2.375)
         self.assertTrue(app.passive_sound_pending)
-        app.send_output_pulse.assert_called_once_with(from_worker=True, start_s=2.375)
+        app.send_output_pulse.assert_called_once_with(from_worker=True, start_s=2.375, record_actual_start=True)
         for sound_id, onset, duration in [(2, 2.25, 0.25), (3, 3.25, 0.5), (4, 4.5, 0.5)]:
             sample(onset)
             complete_sound({"started_at": onset, "status": "completed"},

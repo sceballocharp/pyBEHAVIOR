@@ -1,6 +1,10 @@
 #Sebastian June 2026
 
 import os
+import subprocess
+import sys
+import tempfile
+from importlib.util import find_spec
 from collections import deque
 from bisect import bisect_left
 from contextlib import contextmanager, nullcontext
@@ -296,7 +300,21 @@ class BehaviorAcquisitionApp(tk.Tk):
         parameter_column.columnconfigure(0, weight=1)
         parameter_column.rowconfigure(0, weight=0)
         parameter_column.rowconfigure(1, weight=0)
-        parameter_column.rowconfigure(2, weight=1)
+        parameter_column.rowconfigure(2, weight=0)
+        parameter_column.rowconfigure(3, weight=1)
+
+        self.camera_process = None
+        self.camera_preview_photo = None
+        self.camera_settings_path = None
+        camera_group = ttk.LabelFrame(parameter_column, text="Camera")
+        camera_group.grid(row=0, column=0, sticky="ew", pady=(0, 6))
+        camera_group.columnconfigure(0, weight=1)
+        self.camera_ready_btn = ttk.Button(
+            camera_group, text="Camera Ready", command=self.run_camera_ready_script
+        )
+        self.camera_ready_btn.grid(row=0, column=0, sticky="ew", padx=6, pady=4)
+        self.camera_image_label = ttk.Label(camera_group)
+        self.camera_image_label.grid(row=1, column=0, padx=6, pady=2)
 
         run_setup = ttk.LabelFrame(root, text="Control And Files")
         run_setup.grid(row=0, column=0, sticky="ew", pady=(0, 6))
@@ -407,7 +425,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.plot_canvas.pack(fill=tk.BOTH, expand=True, padx=6, pady=6)
 
         seq = ttk.LabelFrame(parameter_column, text="Closed Loop Sequence")
-        seq.grid(row=0, column=0, sticky="ew", pady=(0, 6))
+        seq.grid(row=1, column=0, sticky="ew", pady=(0, 6))
         sequence_options = ttk.Frame(seq)
         sequence_options.grid(row=6, column=0, columnspan=4, sticky="ew", padx=6, pady=4)
         self.dmts_random_nonmatch_check = ttk.Checkbutton(sequence_options, text="Random NonMatch sounds", variable=self.dmts_random_match_trials)
@@ -452,7 +470,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         ttk.Button(seq, text="ReGenerate Sequence", command=self.generate_sequence).grid(row=9, column=0, columnspan=4, sticky="ew", padx=6, pady=6)
 
         acquisition_row = ttk.Frame(parameter_column)
-        acquisition_row.grid(row=1, column=0, sticky="ew", pady=(0, 6))
+        acquisition_row.grid(row=2, column=0, sticky="ew", pady=(0, 6))
         acq = ttk.LabelFrame(acquisition_row, text="Acquisition")
         acq.grid(row=0, column=0, padx=(0, 6), sticky="nsew")
         self.device = tk.StringVar(value=self.connections["device"])
@@ -509,7 +527,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         health.columnconfigure(0, weight=1)
 
         trial = ttk.LabelFrame(parameter_column, text="Trial Structure")
-        trial.grid(row=2, column=0, sticky="nsew")
+        trial.grid(row=3, column=0, sticky="nsew")
         self.task_type = tk.StringVar(value="")
         self.iti_s = tk.StringVar(value="1")
         self.iti_rand_min_s = tk.StringVar(value="")
@@ -681,6 +699,121 @@ class BehaviorAcquisitionApp(tk.Tk):
         for event in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
             self.bind(event, scroll_settings, add="+")
         return settings
+
+    def run_camera_ready_script(self):
+        if self.running:
+            self.log("Stop live acquisition before preparing the camera.")
+            return
+        if self.camera_process is not None and self.camera_process.poll() is None:
+            self.log("The camera process is already running.")
+            return
+        try:
+            from PIL import Image, ImageTk
+        except ImportError:
+            self.log("Camera preview requires Pillow in the pyBEHAVIOR Python environment.")
+            return
+
+        packages = {"cv2": "opencv-python", "serial": "pyserial", "vmbpy": "VmbPy"}
+        missing = [package for module, package in packages.items() if find_spec(module) is None]
+        if missing:
+            self.log(f"Camera Python dependencies missing: {', '.join(missing)}.")
+            return
+
+        if not self.camera_settings_path or not os.path.isfile(self.camera_settings_path):
+            for path in (
+                os.path.join(APP_DIR, "chronology_settings2.xml"),
+                r"D:\test_camera\chronology_settings2.xml",
+            ):
+                if os.path.isfile(path):
+                    self.camera_settings_path = path
+                    break
+            else:
+                self.camera_settings_path = filedialog.askopenfilename(
+                    parent=self,
+                    title="Select Vimba camera settings",
+                    filetypes=[("Vimba settings XML", "*.xml")],
+                )
+                if not self.camera_settings_path:
+                    return
+
+        mouse = self.safe_filename_component(self.mouse_id.get().strip() or "1")
+        project = self.safe_filename_component(self.project_name.get().strip() or "ProjectName")
+        stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
+        camera_root = (
+            r"D:\Vimba_camera" if os.path.isdir("D:\\")
+            else os.path.join(os.environ.get("LOCALAPPDATA") or APP_DIR, "Vimba_camera")
+        )
+        script_path = os.path.join(APP_DIR, "cameraVimba_pyBEHAVIOR.py")
+        try:
+            os.makedirs(camera_root, exist_ok=True)
+            output_dir = tempfile.mkdtemp(prefix=f"M{mouse}_{stamp}_{project}_", dir=camera_root)
+            log_path = os.path.join(output_dir, "camera.log")
+            with open(log_path, "w", encoding="utf-8") as camera_log:
+                self.camera_process = subprocess.Popen(
+                    [sys.executable, "-u", script_path, output_dir, self.camera_settings_path],
+                    cwd=APP_DIR,
+                    stdout=camera_log,
+                    stderr=subprocess.STDOUT,
+                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+                )
+        except OSError as exc:
+            self.log(f"Could not start camera: {exc}")
+            return
+
+        process = self.camera_process
+        preview_path = os.path.join(output_dir, "preview.png")
+        ready_path = os.path.join(output_dir, "camera.ready")
+        deadline = time.monotonic() + 12.0
+        self.camera_preview_photo = None
+        self.camera_ready_btn.configure(state="disabled", text="Initializing camera…")
+        self.camera_image_label.configure(image="", text="Capturing preview…")
+
+        def check_camera():
+            if self.camera_process is not process:
+                return
+            if process.poll() is not None:
+                error = f"Camera process exited with code {process.returncode}."
+            elif os.path.isfile(ready_path) and os.path.isfile(preview_path):
+                try:
+                    with Image.open(preview_path) as source:
+                        preview = source.convert("RGB")
+                    preview.thumbnail((260, 180))
+                    self.camera_preview_photo = ImageTk.PhotoImage(preview)
+                    self.camera_image_label.configure(image=self.camera_preview_photo, text="")
+                except (OSError, tk.TclError) as exc:
+                    error = f"Could not display camera preview: {exc}"
+                else:
+                    self.camera_ready_btn.configure(text="Camera Armed")
+                    self.log(f"Camera armed. Output folder: {output_dir}")
+                    self.after(500, watch_camera)
+                    return
+            elif time.monotonic() < deadline:
+                self.after(200, check_camera)
+                return
+            else:
+                error = "Camera preview and arming timed out."
+
+            if process.poll() is None:
+                try:
+                    process.terminate()
+                except OSError as exc:
+                    self.log(f"Could not stop camera: {exc}")
+            self.camera_ready_btn.configure(state="normal", text="Camera Ready")
+            self.camera_image_label.configure(image="", text=error)
+            self.log(f"{error} See {log_path}")
+
+        def watch_camera():
+            if self.camera_process is not process:
+                return
+            if process.poll() is None:
+                self.after(500, watch_camera)
+                return
+            self.camera_image_label.configure(image="", text="Camera disconnected")
+            self.camera_preview_photo = None
+            self.camera_ready_btn.configure(state="normal", text="Camera Ready")
+            self.log(f"Camera process exited with code {process.returncode}. See {log_path}")
+
+        self.after(200, check_camera)
 
     def _build_braincodec_tab(self, parent):
         parent.columnconfigure(0, weight=1)
@@ -3012,7 +3145,13 @@ class BehaviorAcquisitionApp(tk.Tk):
                     self.record_trigger_pulse(self.get_reward_pulse_s(), start_s=sample_time_s)
                     self.reward_pulse_count += 1
                 else:
-                    self.send_output_pulse(from_worker=True, start_s=sample_time_s)
+                    actual_reward_end = self.send_output_pulse(
+                        from_worker=True, start_s=sample_time_s, record_actual_start=True,
+                    )
+                    if actual_reward_end is not None:
+                        self.passive_reward_end_s = max(self.passive_reward_end_s, actual_reward_end)
+                        if self.active_trial_end_s is not None:
+                            self.active_trial_end_s = max(self.active_trial_end_s, actual_reward_end)
         if self.active_trial_end_s is not None and sample_time_s >= self.active_trial_end_s:
             self.finish_passive_trial(self.active_trial_end_s, "Passive")
 
@@ -4725,9 +4864,11 @@ class BehaviorAcquisitionApp(tk.Tk):
         duration = self.right_pulse_ms if reward_side == "right" else self.pulse_ms
         return max(0.0, self.parse_float(duration, 50) / 1000.0)
 
-    def send_output_pulse(self, from_worker=False, start_s=None, reward_side="left"):
+    def send_output_pulse(self, from_worker=False, start_s=None, reward_side="left", *, record_actual_start=False):
         pulse_s = self.get_reward_pulse_s(reward_side)
-        self.record_trigger_pulse(pulse_s, start_s=start_s)
+        if not record_actual_start:
+            self.record_trigger_pulse(pulse_s, start_s=start_s)
+        actual_end_s = None
         pulse_ok = False
         try:
             if (self.reward_task is None or (reward_side == "right" and self.right_reward_task is None)) and nidaqmx is not None:
@@ -4736,11 +4877,19 @@ class BehaviorAcquisitionApp(tk.Tk):
             line_name = self.connections[f"{reward_side}_reward_output"]
             if task is not None:
                 task.write(True)
-                time.sleep(pulse_s)
-                task.write(False)
+                try:
+                    if record_actual_start and self.acq_start_perf is not None:
+                        onset_s = time.perf_counter() - self.acq_start_perf
+                        self.record_trigger_pulse(pulse_s, start_s=onset_s)
+                        actual_end_s = onset_s + pulse_s
+                    time.sleep(pulse_s)
+                finally:
+                    task.write(False)
                 msg = f"{reward_side.capitalize()} output pulse sent on {line_name} for {pulse_s * 1000:g} ms."
                 pulse_ok = True
             else:
+                if record_actual_start:
+                    self.record_trigger_pulse(pulse_s, start_s=start_s)
                 msg = f"{reward_side.capitalize()} output pulse simulated on {line_name}; nidaqmx is not available."
                 pulse_ok = True
         except Exception as exc:
@@ -4755,6 +4904,7 @@ class BehaviorAcquisitionApp(tk.Tk):
                 self.plot_queue.put(("health", None))
             else:
                 self.update_health_readouts()
+        return actual_end_s
 
     def toggle_reward_train(self, reward_side="left"):
         if self.reward_train_after_id is not None or self.reward_train_remaining > 0:
@@ -7142,6 +7292,13 @@ class BehaviorAcquisitionApp(tk.Tk):
             )
 
     def on_close(self):
+        process = self.camera_process
+        self.camera_process = None
+        if process is not None and process.poll() is None:
+            try:
+                process.terminate()
+            except OSError as exc:
+                self.log(f"Could not stop camera: {exc}")
         self._close_after_stop = True
         self.stop_live()
 
