@@ -1164,7 +1164,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         else:
             self.behavior_channel_var.set(f"Behavior signal: {channel} (Lever {self.connections['lever_input']}, IRFork {self.connections['ir_fork_input']}, Lick {self.connections['classic_lick_input']}; SoundCopy {self.connections['sound_copy_input']})")
         if self.is_passive_task():
-            rule = "Passive: sound and reward delays are measured from trial start"
+            rule = "Passive: sound delay from trial start, reward delay from first sound onset"
         elif self.is_tac_pretraining_task():
             rule = (
                 "tAC pretraining: left->right gives left reward, "
@@ -3114,14 +3114,8 @@ class BehaviorAcquisitionApp(tk.Tk):
             self.passive_next_sound_id = first
             self.passive_next_sound_time_s = sample_time_s + self.passive_sound_delay_s
             self.passive_sound_pending = False
-            self.passive_reward_due_s = (
-                sample_time_s + self.passive_reward_delay_s
-                if self.passive_reward_probability and self.trigger_output_on_crossing.get() else None
-            )
-            self.passive_reward_end_s = (
-                self.passive_reward_due_s + self.get_reward_pulse_s()
-                if self.passive_reward_due_s is not None else sample_time_s
-            )
+            self.passive_reward_due_s = None
+            self.passive_reward_end_s = sample_time_s
             self.last_trigger_time = sample_time_s
 
         audio = self.__dict__.get("_audio_worker")
@@ -3169,6 +3163,16 @@ class BehaviorAcquisitionApp(tk.Tk):
         audio.submit(job)
         self._audio_requests[job.token] = {"passive_sound_id": sound_id, "job": job, "origin": self.acq_start_perf}
 
+    def start_passive_sound(self, event, metadata):
+        row = self.get_active_trial_row()
+        if row is None or row.get("sound_onset_s") is not None:
+            return
+        onset_s = event["started_at"] - metadata["origin"]
+        row["sound_onset_s"] = onset_s
+        if self.running and self.passive_reward_probability and self.trigger_output_on_crossing.get():
+            self.passive_reward_due_s = onset_s + self.passive_reward_delay_s
+            self.passive_reward_end_s = self.passive_reward_due_s + self.get_reward_pulse_s()
+
     def complete_passive_sound(self, event, metadata):
         sound_id = metadata["passive_sound_id"]
         job = metadata["job"]
@@ -3182,9 +3186,6 @@ class BehaviorAcquisitionApp(tk.Tk):
                 sample_count = min(sample_count, int(max(0, event["ended_at"] - start) * job.rate))
             if sample_count:
                 self.record_sound_output(job.signal[:sample_count], job.rate, sound_id=sound_id, start_s=start - origin)
-                row = self.get_active_trial_row()
-                if row is not None and row.get("sound_onset_s") is None:
-                    row["sound_onset_s"] = start - origin
         if status == "error":
             self._audio_failure = event["error"]
             self.plot_queue.put(("log", f"Passive sound {sound_id} failed: {self._audio_failure}"))
@@ -5087,7 +5088,9 @@ class BehaviorAcquisitionApp(tk.Tk):
             if metadata is None:
                 continue
             if "passive_sound_id" in metadata:
-                if event["kind"] == "finished":
+                if event["kind"] == "started":
+                    self.start_passive_sound(event, metadata)
+                elif event["kind"] == "finished":
                     self.complete_passive_sound(event, self._audio_requests.pop(event["token"]))
                 continue
             row = metadata['row']

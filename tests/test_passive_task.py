@@ -124,16 +124,16 @@ class PassiveTests(unittest.TestCase):
                 self.assertIn(label, labels)
             onsets = [call.args[0] for call in app.canvas.create_line.call_args_list
                       if call.kwargs.get("dash") == (2, 4)]
-            expected_scale = (465 - 100) / 3.5
+            expected_scale = (465 - 100) / 4
             trial_x = 100 + 1.5 * expected_scale
             np.testing.assert_allclose(onsets, [trial_x + 0.5 * expected_scale, trial_x + expected_scale])
             random_iti, fixed_iti, pulse = app.canvas.create_rectangle.call_args_list
             self.assertAlmostEqual(random_iti.args[2] - random_iti.args[0], 0.5 * expected_scale)
             self.assertAlmostEqual(fixed_iti.args[2], trial_x)
-            self.assertAlmostEqual(pulse.args[0], trial_x + 1.75 * expected_scale)
+            self.assertAlmostEqual(pulse.args[0], trial_x + 2.25 * expected_scale)
             self.assertAlmostEqual(pulse.args[2], 465)
             self.assertGreater(pulse.args[1], fixed_iti.args[3])
-            self.assertIn("Reward 50% at 1.75 s (250 ms)", app.summary_var.set.call_args.args[0])
+            self.assertIn("Reward 50% at sound + 1.75 s (250 ms)", app.summary_var.set.call_args.args[0])
             app.canvas.reset_mock()
             app.variables["PassiveRewardGo"].set("0")
             pg.ProtocolGenerator.draw_passive_preview(app)
@@ -240,7 +240,7 @@ class PassiveTests(unittest.TestCase):
         change_task()
         self.assertEqual(weights.get(), "0.4 0.6 0")
 
-    def test_sound_and_reward_delays_run_independently(self):
+    def test_started_event_schedules_reward_from_actual_first_sound(self):
         row = {}
         app = SimpleNamespace(
             running=True, active_trial_index=None, active_trial_end_s=None,
@@ -263,27 +263,48 @@ class PassiveTests(unittest.TestCase):
         app.start_active_trial.side_effect = start_trial
         app.clear_active_trial.side_effect = lambda: setattr(app, "active_trial_index", None)
         app.finish_passive_trial = BehaviorAcquisitionApp.finish_passive_trial.__get__(app)
+        app.start_passive_sound = BehaviorAcquisitionApp.start_passive_sound.__get__(app)
+        app.complete_passive_sound = BehaviorAcquisitionApp.complete_passive_sound.__get__(app)
+        app._audio_worker = SimpleNamespace(events=queue.Queue(), busy=False)
+        app._audio_requests = {}
         sample = BehaviorAcquisitionApp.check_passive_sample.__get__(app)
-        complete_sound = BehaviorAcquisitionApp.complete_passive_sound.__get__(app)
+        process_audio = BehaviorAcquisitionApp._process_audio_events.__get__(app)
+
+        def audio_event(kind, sound_id, onset, duration=0.5):
+            token = str(sound_id)
+            app._audio_requests[token] = {
+                "passive_sound_id": sound_id, "origin": 10,
+                "job": SimpleNamespace(signal=np.zeros(int(duration * 100)), rate=100),
+            }
+            app._audio_worker.events.put({
+                "kind": kind, "token": token, "started_at": 10 + onset, "status": "completed",
+            })
+            process_audio()
+
         for timestamp in (0, 1.99, 2, 2.24):
             sample(timestamp)
         app.queue_passive_sound.assert_not_called()
         sample(2.25)
         app.queue_passive_sound.assert_called_once_with(2)
-        sample(2.374)
+        sample(2.49)
         app.send_output_pulse.assert_not_called()
-        sample(2.375)
+        audio_event("started", 2, 2.5)
+        sample(2.874)
+        app.send_output_pulse.assert_not_called()
+        sample(2.875)
         self.assertTrue(app.passive_sound_pending)
-        app.send_output_pulse.assert_called_once_with(from_worker=True, start_s=2.375, record_actual_start=True)
-        for sound_id, onset, duration in [(2, 2.25, 0.25), (3, 3.25, 0.5), (4, 4.5, 0.5)]:
+        app.send_output_pulse.assert_called_once_with(from_worker=True, start_s=2.875, record_actual_start=True)
+        audio_event("finished", 2, 2.5)
+        for sound_id, onset in [(3, 3.75), (4, 5)]:
             sample(onset)
-            complete_sound({"started_at": onset, "status": "completed"},
-                           {"passive_sound_id": sound_id, "origin": 0,
-                            "job": SimpleNamespace(signal=np.zeros(int(duration * 100)), rate=100)})
-        sample(5)
-        sample(8)
+            audio_event("started", sound_id, onset)
+            sample(onset + 0.375)
+            audio_event("finished", sound_id, onset)
+        sample(5.5)
+        sample(8.5)
+        self.assertEqual(app.send_output_pulse.call_count, 1)
         self.assertEqual([call.args[0] for call in app.queue_passive_sound.call_args_list], [2, 3, 4])
-        self.assertEqual(row, {"ResultType": "Passive", "sound_onset_s": 2.25})
-        app.set_trial_end_time.assert_called_once_with(row, 5)
+        self.assertEqual(row, {"ResultType": "Passive", "sound_onset_s": 2.5})
+        app.set_trial_end_time.assert_called_once_with(row, 5.5)
         app.create_trial.assert_called_once()
-        self.assertEqual(app.next_trial_allowed_time_s, 8)
+        self.assertEqual(app.next_trial_allowed_time_s, 8.5)

@@ -80,7 +80,7 @@ PARAMETERS = [
     Parameter("PassiveEndSeq", "Last cell ID", "6", "Passive", "int"),
     Parameter("PassiveSoundGap_s", "Sound gap s", "0.5", "Passive", "float"),
     Parameter("PassiveSounddelay_s", "Sound delay s", "0", "Passive", "float"),
-    Parameter("PassiveRewardDelay_s", "Reward delay s", "0", "Passive", "float"),
+    Parameter("PassiveRewardDelay_s", "Reward delay from sound s", "0", "Passive", "float"),
     Parameter("PassiveRewardGo", "RewardGo probability", "0", "Passive", "float"),
     Parameter("PassiveRewardduration_ms", "Reward duration ms", "40", "Passive", "float"),
     Parameter("PassiveSoundLevel", "Sound level", "1", "Passive", "float"),
@@ -916,7 +916,8 @@ class ProtocolGenerator(tk.Tk):
                 onset = offset + gap
             iti_length = iti + iti_max
             sound_end = sounds[-1][2]
-            reward_end = reward_delay + reward_width if reward_probability else 0
+            reward_start = delay + reward_delay
+            reward_end = reward_start + reward_width if reward_probability else 0
             trial_end = max(sound_end, reward_end)
             cycle_length = iti_length + trial_end
             if not math.isfinite(cycle_length) or not math.isfinite(peak * gain):
@@ -947,7 +948,7 @@ class ProtocolGenerator(tk.Tk):
         if iti + iti_min > 0:
             canvas.create_rectangle(min_iti_x, iti_y - 7, trial_x, iti_y + 7, fill="#64748b", outline="")
         if reward_probability:
-            reward_x = trial_x + reward_delay * scale
+            reward_x = trial_x + reward_start * scale
             pulse_start_x = min(reward_x, right - 2)
             pulse_end_x = min(right, max(pulse_start_x + 2, trial_x + reward_end * scale))
             canvas.create_rectangle(pulse_start_x, reward_y - 8, pulse_end_x, reward_y + 8,
@@ -990,7 +991,7 @@ class ProtocolGenerator(tk.Tk):
                 y1 = middle - (low / (peak or 1)) * amplitude_scale
                 canvas.create_line(x, y0, x, max(y0 + 1, y1), fill="#1d4ed8")
         iti_text = f"{iti + iti_min:g}–{iti_length:g} s" if iti_min != iti_max else f"{iti_length:g} s"
-        reward_text = (f"{reward_probability:.0%} at {reward_delay:g} s ({reward_width * 1000:g} ms)"
+        reward_text = (f"{reward_probability:.0%} at sound + {reward_delay:g} s ({reward_width * 1000:g} ms)"
                        if reward_probability else "off")
         cells = f"Cell {first}" if single else f"Cells {first}–{last}"
         self.summary_var.set(f"ITI {iti_text}  •  {cells}, end {sound_end:.3g} s  •  Reward {reward_text}")
