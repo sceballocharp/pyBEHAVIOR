@@ -1,10 +1,12 @@
 """Exercise the acquisition NWB save path with a real PyNWB round trip."""
 from datetime import datetime, timezone
 from pathlib import Path
+from queue import Queue
 import re
 import tempfile
 from types import MethodType, SimpleNamespace
 import unittest
+from unittest.mock import Mock, patch
 
 import h5py
 from hdmf.common import DynamicTable, VectorData
@@ -17,6 +19,30 @@ from test_lever_modes import Var, load_methods
 
 
 class NWBTrialTimingTests(unittest.TestCase):
+    def test_playback_start_callback_anchors_both_nwb_traces(self):
+        names = {"play_loaded_sound", "nwb_contract_trial_anchor_s",
+                 "build_contract_trial_type_trace", "build_contract_sound_traces"}
+        methods = load_methods("pyBEHAVIOR_v8.py", names)
+        methods.update(np=np, nidaqmx=object())
+        row = {"trigger_time_s": "1.0", "sound_id": 3, "sound_onset_s": None}
+        app = SimpleNamespace(
+            acq_start_perf=10, simulation_mode=Var(False), plot_queue=Queue(),
+            get_sound_by_id=lambda sound_id: np.ones(1920), get_sound_level_gain=lambda: 1.0,
+            record_sound_output=Mock(), get_active_trial_row=lambda: row,
+            play_sound_on_ni=Mock(side_effect=lambda signal, rate, **kwargs: kwargs["on_start"]()),
+        )
+        app.nwb_contract_trial_anchor_s = MethodType(methods["nwb_contract_trial_anchor_s"], app)
+        with patch("time.perf_counter", return_value=12.25):
+            methods["play_loaded_sound"](app, from_worker=True, sound_id=3, start_s=1.0)
+        self.assertEqual(row["sound_onset_s"], 2.25)
+        self.assertEqual(app.record_sound_output.call_args.kwargs["start_s"], 2.25)
+        values, rate, sound_id = app.record_sound_output.call_args.args
+        epochs = [{"start_s": row["sound_onset_s"], "values": values, "fs": rate, "sound_id": sound_id}]
+        _, which_sound = methods["build_contract_sound_traces"](app, 4000, 1000, epochs)
+        marker = methods["build_contract_trial_type_trace"](app, 4000, 1000, [row], epochs)
+        self.assertEqual(np.flatnonzero(which_sound)[0], 2250)
+        np.testing.assert_array_equal(np.flatnonzero(marker), [round(2.25 / 0.1)])
+
     def test_round_trip_preserves_compatibility_paths_and_timing(self):
         names = {
             "save_nwb", "safe_filename_component", "add_nwb_contract_tables",

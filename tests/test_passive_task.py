@@ -268,7 +268,7 @@ class PassiveTests(unittest.TestCase):
         sample(5)
         sample(8)
         self.assertEqual([call.args[0] for call in app.queue_passive_sound.call_args_list], [2, 3, 4])
-        self.assertEqual(row, {"ResultType": "Passive"})
+        self.assertEqual(row, {"ResultType": "Passive", "sound_onset_s": 2.25})
         app.set_trial_end_time.assert_called_once_with(row, 5)
         app.create_trial.assert_called_once()
         self.assertEqual(app.next_trial_allowed_time_s, 8)

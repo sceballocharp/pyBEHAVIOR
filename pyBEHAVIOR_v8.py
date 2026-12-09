@@ -2748,6 +2748,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             "trial": self.trial_index,
             "timestamp": timestamp,
             "trigger_time_s": f"{trigger_time_s:.6f}",
+            "sound_onset_s": None,
             "trial_end_s": "",
             "trigger_sample": trigger_sample,
             "crossing_duration_s": "",
@@ -3042,6 +3043,9 @@ class BehaviorAcquisitionApp(tk.Tk):
                 sample_count = min(sample_count, int(max(0, event["ended_at"] - start) * job.rate))
             if sample_count:
                 self.record_sound_output(job.signal[:sample_count], job.rate, sound_id=sound_id, start_s=start - origin)
+                row = self.get_active_trial_row()
+                if row is not None and row.get("sound_onset_s") is None:
+                    row["sound_onset_s"] = start - origin
         if status == "error":
             self._audio_failure = event["error"]
             self.plot_queue.put(("log", f"Passive sound {sound_id} failed: {self._audio_failure}"))
@@ -5014,6 +5018,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         return self.parse_float(self.sound_level, 1.0)
 
     def play_loaded_sound(self, use_sequence=False, from_worker=False, sound_id=None, start_s=None, level_multiplier=1.0, repeats=1, stim_trigger=False):
+        """Log playback at backend start; retain start_s for callers with scheduled times."""
         audio = self.__dict__.get("_audio_worker")
         if audio is not None and audio.busy:
             self.plot_queue.put(("log", "Sound request rejected: FA noise is still playing."))
@@ -5037,20 +5042,36 @@ class BehaviorAcquisitionApp(tk.Tk):
         except Exception:
             peak_v = 0.0
         msg = f"Played sound id {sound_id}, repeats {repeats}, level {gain:g}, peak {peak_v:.3g} V."
+        from time import perf_counter
+
+        onset_perf = None
+
+        def capture_onset():
+            nonlocal onset_perf
+            onset_perf = perf_counter()
+
         try:
-            self.record_sound_output(signal, fs, sound_id, start_s=start_s)
             if nidaqmx is not None:
-                if stim_trigger and not self.simulation_mode.get():
-                    self.play_sound_on_ni(signal, fs, stim_trigger=True)
-                else:
-                    self.play_sound_on_ni(signal, fs)
+                self.play_sound_on_ni(
+                    signal, fs, stim_trigger=stim_trigger and not self.simulation_mode.get(),
+                    on_start=capture_onset,
+                )
             elif sd is not None:
                 sd.play(signal, fs, blocking=False)
+                capture_onset()
             else:
                 msg = f"Sound id {sound_id} selected; no NI or sounddevice playback backend is available."
         except Exception as exc:
             msg = f"Sound playback error: {exc}"
             duration_s = None
+        if onset_perf is not None:
+            origin = getattr(self, "acq_start_perf", None)
+            onset_s = onset_perf - origin if origin is not None else None
+            self.record_sound_output(signal, fs, sound_id, start_s=onset_s)
+            if from_worker and onset_s is not None:
+                row = self.get_active_trial_row()
+                if row is not None and row.get("sound_onset_s") is None:
+                    row["sound_onset_s"] = onset_s
         if from_worker:
             self.plot_queue.put(("log", msg))
         else:
@@ -6000,6 +6021,9 @@ class BehaviorAcquisitionApp(tk.Tk):
             sound_id = 0
         if str(row.get("TrialType", "")).endswith("DMTS-blank"):
             return trigger_time_s
+        if "sound_onset_s" in row:
+            logged_onset = row["sound_onset_s"]
+            return float(logged_onset) if logged_onset is not None else trigger_time_s
         best_start_s = None
         best_distance_s = None
         for epoch in sound_epochs:
