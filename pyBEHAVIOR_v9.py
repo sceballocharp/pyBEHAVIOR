@@ -2998,6 +2998,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             "timestamp": timestamp,
             "trigger_time_s": f"{trigger_time_s:.6f}",
             "sound_onset_s": None,
+            "reward_target_s": None,
             "trial_end_s": "",
             "trigger_sample": trigger_sample,
             "crossing_duration_s": "",
@@ -3287,6 +3288,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         row["sound_onset_s"] = onset_s
         if self.running and self.passive_reward_probability and self.trigger_output_on_crossing.get():
             self.passive_reward_due_s = onset_s + self.passive_reward_delay_s
+            row["reward_target_s"] = self.passive_reward_due_s
             self.passive_reward_end_s = self.passive_reward_due_s + self.get_reward_pulse_s()
 
     def complete_passive_sound(self, event, metadata):
@@ -6957,7 +6959,8 @@ class BehaviorAcquisitionApp(tk.Tk):
             if str(row.get("TrialType", "")).endswith(" Passive") and row.get("trial_end_s")
         ]
         trials = [
-            (row["trial"], float(row["trigger_time_s"]), float(row["trial_end_s"]), float(row["sound_onset_s"]))
+            (row["trial"], float(row["trigger_time_s"]), float(row["trial_end_s"]),
+             float(row["sound_onset_s"]), row.get("reward_target_s"))
             for row in completed
             if row.get("sound_onset_s") is not None
         ]
@@ -6965,42 +6968,39 @@ class BehaviorAcquisitionApp(tk.Tk):
             return
         canvas.create_text(left, top - 28, text="Passive licks by trial", anchor="w", fill="#333333")
         canvas.create_rectangle(left, top, right, bottom, outline="#dddddd")
-        if not trials or self.passive_lick_recorded_through_s is None:
-            if trials:
-                message = "Lick input unavailable"
-            elif completed:
+        if not trials:
+            if completed:
                 message = "No recorded sound onset in completed Passive trials"
             else:
                 message = "No completed Passive trials yet"
             canvas.create_text((left + right) / 2, (top + bottom) / 2, text=message, fill="#666666")
             return
 
-        low_s = min(0.0, min(start - sound for _, start, _, sound in trials))
-        high_s = max(5.0, max(end - sound for _, _, end, sound in trials))
+        low_s = min(0.0, min(start - sound for _, start, _, sound, _ in trials))
+        high_s = max(5.0, max(end - sound for _, _, end, sound, _ in trials))
         scale = (right - left) / (high_s - low_s)
         zero_x = left - low_s * scale
         row_height = (bottom - top) / len(trials)
         tick_count = max(1, min(6, (bottom - top) // 14))
         tick_step = math.ceil(len(trials) / tick_count)
         licks = self.passive_lick_onsets
-        rewards = sorted(start for start, _ in self.full_trigger_pulses)
-        for index, (trial_number, start, end, sound) in enumerate(trials):
+        recorded_through = self.passive_lick_recorded_through_s
+        for index, (trial_number, start, end, sound, reward_target) in enumerate(trials):
             y0, y1 = top + index * row_height, top + (index + 1) * row_height
-            coverage_end = max(start, min(end, self.passive_lick_recorded_through_s))
+            coverage_end = start if recorded_through is None else max(start, min(end, recorded_through))
             start_x = zero_x + (start - sound) * scale
             if start_x > left:
                 canvas.create_rectangle(left, y0, start_x, y1, fill="#eeeeee", outline="")
             coverage_x = zero_x + (coverage_end - sound) * scale
             if coverage_x < right:
                 canvas.create_rectangle(coverage_x, y0, right, y1, fill="#eeeeee", outline="")
-            for times, stop, color, width in (
-                (licks, coverage_end, "#222222", 1),
-                (rewards, end, "#d97904", 2),
-            ):
-                first, last = bisect_left(times, start), bisect_left(times, stop)
-                for onset in times[first:last]:
-                    x = zero_x + (onset - sound) * scale
-                    canvas.create_line(x, y0, x, max(y0 + 1, y1), fill=color, width=width)
+            first, last = bisect_left(licks, start), bisect_left(licks, coverage_end)
+            for onset in licks[first:last]:
+                x = zero_x + (onset - sound) * scale
+                canvas.create_line(x, y0, x, max(y0 + 1, y1), fill="#222222")
+            if reward_target is not None and start <= reward_target <= end:
+                x = zero_x + (reward_target - sound) * scale
+                canvas.create_line(x, y0, x, max(y0 + 1, y1), fill="#d97904", width=2)
             if index % tick_step == 0:
                 canvas.create_text(left - 8, (y0 + y1) / 2, text=str(trial_number), anchor="e",
                                    fill="#555555", font=("Segoe UI", 8))
@@ -7016,7 +7016,8 @@ class BehaviorAcquisitionApp(tk.Tk):
         canvas.create_text((left + right) / 2, bottom + 24, text="Time from sound onset (s)",
                            fill="#555555", font=("Segoe UI", 8))
         canvas.create_text(left, top - 11, text="Trial", anchor="w", fill="#555555", font=("Segoe UI", 8))
-        canvas.create_text(right, top - 11, text="Black  Lick    Orange  Reward", anchor="e",
+        lick_label = "Black  Lick" if recorded_through is not None else "Lick input unavailable"
+        canvas.create_text(right, top - 11, text=f"{lick_label}    Orange  Scheduled reward", anchor="e",
                            fill="#555555", font=("Segoe UI", 8))
 
     def _draw_rate_panel(self, canvas, rows, left, right, top, bottom):

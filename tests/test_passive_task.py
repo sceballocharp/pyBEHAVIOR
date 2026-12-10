@@ -14,6 +14,28 @@ from test_dmts_protocol_generator import GeneratorHarness, Variable
 
 
 class PassiveTests(unittest.TestCase):
+    def test_v9_overview_plots_gui_reward_delay_from_sound_onset(self):
+        from pyBEHAVIOR_v9 import BehaviorAcquisitionApp as AppV9
+
+        rows = [
+            {"trial": 1, "TrialType": "1 Passive", "trigger_time_s": "1", "trial_end_s": "4"},
+            {"trial": 2, "TrialType": "1 Passive", "trigger_time_s": "5", "trial_end_s": "8"},
+        ]
+        app = SimpleNamespace(
+            running=True, passive_reward_probability=0.5, trigger_output_on_crossing=Variable(True),
+            get_reward_pulse_s=lambda: 0.04, passive_lick_recorded_through_s=None,
+            passive_lick_onsets=[], full_trigger_pulses=[(2.6, 2.64)],
+        )
+        for row, onset, delay in zip(rows, (1.5, 6), (0.5, 1.5)):
+            app.get_active_trial_row = lambda row=row: row
+            app.passive_reward_delay_s = delay
+            AppV9.start_passive_sound(app, {"started_at": onset}, {"origin": 0})
+
+        canvas = Mock()
+        AppV9._draw_passive_lick_panel(app, canvas, rows, 0, 600, 100, 160)
+        markers = [call.args for call in canvas.create_line.call_args_list if call.kwargs.get("fill") == "#d97904"]
+        np.testing.assert_allclose(markers, [(150, 100, 150, 130), (250, 130, 250, 160)])
+
     def test_passive_reward_records_hardware_start_instead_of_scheduled_time(self):
         valve = Mock()
         app = SimpleNamespace(
@@ -32,15 +54,17 @@ class PassiveTests(unittest.TestCase):
     def test_overview_raster_aligns_licks_and_rewards_to_each_trial(self):
         app = SimpleNamespace(passive_lick_onsets=[], passive_lick_high=False,
                               passive_lick_recorded_through_s=None,
-                              full_trigger_pulses=[(1.5, 1.54), (5.0, 5.04)])
+                              full_trigger_pulses=[(1.55, 1.59)])
         track = BehaviorAcquisitionApp.track_passive_lick_onsets.__get__(app)
         track([0.9, 1.0, 1.1, 1.2], [0, 0, 0.6, 0.8])
         track([1.3, 1.4, 2.0, 2.5, 3.9], [0.8, 0, 0.5, 0.8, 0])
         track([4.1, 4.2, 5.0, 6.0], [1, 1, 0, 0])
         canvas = Mock()
         rows = [
-            {"trial": 2, "TrialType": "1 Passive", "trigger_time_s": "1", "trial_end_s": "2"},
-            {"trial": 3, "TrialType": "1 Passive", "trigger_time_s": "4", "trial_end_s": "6"},
+            {"trial": 2, "TrialType": "1 Passive", "trigger_time_s": "1", "trial_end_s": "2",
+             "reward_target_s": 1.5},
+            {"trial": 3, "TrialType": "1 Passive", "trigger_time_s": "4", "trial_end_s": "6",
+             "reward_target_s": 5.0},
         ]
         BehaviorAcquisitionApp._draw_passive_lick_panel(app, canvas, rows, 0, 500, 100, 160)
         licks = [call.args for call in canvas.create_line.call_args_list if call.kwargs.get("fill") == "#222222"]
@@ -304,7 +328,7 @@ class PassiveTests(unittest.TestCase):
         sample(8.5)
         self.assertEqual(app.send_output_pulse.call_count, 1)
         self.assertEqual([call.args[0] for call in app.queue_passive_sound.call_args_list], [2, 3, 4])
-        self.assertEqual(row, {"ResultType": "Passive", "sound_onset_s": 2.5})
+        self.assertEqual(row, {"ResultType": "Passive", "sound_onset_s": 2.5, "reward_target_s": 2.875})
         app.set_trial_end_time.assert_called_once_with(row, 5.5)
         app.create_trial.assert_called_once()
         self.assertEqual(app.next_trial_allowed_time_s, 8.5)
