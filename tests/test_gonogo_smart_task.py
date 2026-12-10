@@ -5,7 +5,7 @@ from types import MethodType, SimpleNamespace
 from unittest.mock import Mock
 from test_lever_modes import load_methods, Var
 
-METHODS = load_methods('pyBEHAVIOR_v8.py', {'update_smart_task', 'update_gonogo_smart_task'})
+METHODS = load_methods('pyBEHAVIOR_v9.py', {'update_smart_task', 'update_gonogo_smart_task'})
 
 def row(kind, outcome):
     return {'TrialType': kind, 'ResultType': outcome, 'trial_end_s': '1'}

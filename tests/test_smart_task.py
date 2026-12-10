@@ -10,7 +10,7 @@ from test_lever_modes import load_methods, Var
 from test_dmts_pavlov import pavlov_harness
 
 
-METHODS = load_methods("pyBEHAVIOR_v8.py", {
+METHODS = load_methods("pyBEHAVIOR_v9.py", {
     "update_smart_task", "prepare_smart_task_trial", "update_dmts_lapse_state", "generate_sequence",
 })
 METHODS["random"] = random

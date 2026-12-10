@@ -16,7 +16,7 @@ class SessionFolderTests(unittest.TestCase):
                  'open_behavior_signal_file', 'close_behavior_signal_file', 'start_live',
                  'build_session_folder_path', 'get_project_folder', 'get_project_folder_name',
                  'get_braincodec_health_scan_download_dir'}
-        methods = load_methods('pyBEHAVIOR_v8.py', names)
+        methods = load_methods('pyBEHAVIOR_v9.py', names)
         methods['datetime'] = Mock()
         methods['datetime'].now.return_value = datetime(2026, 10, 27, 12, 0, 0)
         methods['re'] = re

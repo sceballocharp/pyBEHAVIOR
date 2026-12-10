@@ -3315,5 +3315,26 @@
       "fa_noise_repeats": 3,
       "nonmatch_only_sounds": false
     }
+  },
+  {
+    "session_id": "c94272f6-0d1d-47a8-bf2a-5753aaa73f04",
+    "user": "Stella",
+    "animal_id": "99",
+    "project": "FM_gonogo_PTs_Go_NoGo",
+    "sound_ids": [
+      1,
+      16
+    ],
+    "started_at": "2026-12-10T13:33:34+01:00",
+    "stopped_at": "2026-12-10T13:34:04+01:00",
+    "status": "stopped",
+    "simulation": false,
+    "trials": 2,
+    "rewards": 0,
+    "weights": {
+      "sequence_values": "1 16",
+      "sequence_weights": "0.5 0.5",
+      "smart_nogo_emphasis_trials": 25
+    }
   }
 ]

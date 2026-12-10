@@ -45,7 +45,7 @@ class PunishmentAudioTests(unittest.TestCase):
         import time
         from types import MethodType
         from audio_worker import AudioWorker
-        methods = load_methods('pyBEHAVIOR_v8.py', {'play_fa_noise', '_process_audio_events'})
+        methods = load_methods('pyBEHAVIOR_v9.py', {'play_fa_noise', '_process_audio_events'})
         methods.update(np=np, queue=queue)
         played = []
         def player(job, cancel, started):
@@ -85,20 +85,20 @@ class PunishmentAudioTests(unittest.TestCase):
             self.assertTrue(audio.stop())
 
     def test_light_only_noise_does_not_require_task_bank(self):
-        methods = load_methods('pyBEHAVIOR_v8.py', {'session_requires_sound_file'})
+        methods = load_methods('pyBEHAVIOR_v9.py', {'session_requires_sound_file'})
         app = SimpleNamespace(is_dmts_task=lambda: True, dmts_light_client=Mock(),
             dmts_modality_probabilities=Var('0 1'), dmts_nonmatch_fa_noise=Var(True),
             get_dmts_modality_probabilities=lambda **kwargs: [0, 1])
         self.assertFalse(methods['session_requires_sound_file'](app))
 
     def test_test_button_does_not_interrupt_acquisition(self):
-        methods = load_methods('pyBEHAVIOR_v8.py', {'play_fa_noise'})
+        methods = load_methods('pyBEHAVIOR_v9.py', {'play_fa_noise'})
         app = SimpleNamespace(running=True, log=Mock(), load_fa_noise=Mock())
         self.assertIsNone(methods['play_fa_noise'](app))
         app.load_fa_noise.assert_not_called()
 
     def test_cache_is_independent_of_mat_bank_and_reloads_selected_wav(self):
-        methods = load_methods('pyBEHAVIOR_v8.py', {'load_fa_noise'})
+        methods = load_methods('pyBEHAVIOR_v9.py', {'load_fa_noise'})
         app = SimpleNamespace(fa_noise_file=Var('Sounds/Punishment/white_noise.wav'))
         original = methods['load_fa_noise'](app)
         self.assertTrue(Path(original[0]).is_absolute())

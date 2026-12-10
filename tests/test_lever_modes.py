@@ -43,7 +43,7 @@ NAMES = {
     "is_lever_bonus_release", "apply_imported_parameters",
     "select_lever_release_mode",
 }
-RUNTIME = load_methods("pyBEHAVIOR_v8.py", NAMES)
+RUNTIME = load_methods("pyBEHAVIOR_v9.py", NAMES)
 
 
 class LeverHarness:
@@ -107,7 +107,7 @@ for name in NAMES:
 
 class LeverModeTests(unittest.TestCase):
     def test_reward_test_flag_is_captured_in_trial_log(self):
-        methods = load_methods("pyBEHAVIOR_v8.py", {"create_trial"})
+        methods = load_methods("pyBEHAVIOR_v9.py", {"create_trial"})
         methods["datetime"] = datetime
         app = Mock()
         app.trial_index = 0
@@ -126,7 +126,7 @@ class LeverModeTests(unittest.TestCase):
         self.assertEqual(app.trial_rows[1]["lever_reward_test_trials"], 0)
 
     def test_enabled_test_trials_follow_go_reward_rules(self):
-        methods = load_methods("pyBEHAVIOR_v8.py", {"maybe_send_go_reward", "get_classic_go_reward_delay_s", "get_reward_output_side"})
+        methods = load_methods("pyBEHAVIOR_v9.py", {"maybe_send_go_reward", "get_classic_go_reward_delay_s", "get_reward_output_side"})
         methods["random"] = SimpleNamespace(random=lambda: 0.75)
         for mode, release, probability, output, pulses in [
             ("simple", 1.5, 1, True, 1), ("simple", 1.5, 0.5, True, 0),
@@ -151,7 +151,7 @@ class LeverModeTests(unittest.TestCase):
                 self.assertEqual([c.args[0] for c in app.send_reward_pulses.call_args_list], [pulses] if pulses else [])
 
     def test_single_cell_plays_only_the_selected_go_or_test_cell(self):
-        methods = load_methods("pyBEHAVIOR_v8.py", {"start_active_lever_trial", "play_next_lever_sound"})
+        methods = load_methods("pyBEHAVIOR_v9.py", {"start_active_lever_trial", "play_next_lever_sound"})
         for sound_id, trial_type, cutoff in [(4, "1 Lever-GO", 2), (10, "2 Lever-Test", None)]:
             with self.subTest(trial_type=trial_type):
                 app = LeverHarness("bonus")
@@ -169,7 +169,7 @@ class LeverModeTests(unittest.TestCase):
                 self.assertEqual(app.active_lever_cutoff_s, cutoff)
 
     def test_lever_weighted_selection_and_trial_sound_snapshot(self):
-        methods = load_methods("pyBEHAVIOR_v8.py", {"choose_lever_trial", "start_active_lever_trial", "play_next_lever_sound"})
+        methods = load_methods("pyBEHAVIOR_v9.py", {"choose_lever_trial", "start_active_lever_trial", "play_next_lever_sound"})
         rng = random.Random(123)
         methods.update(math=math, random=rng)
         app = LeverHarness("bonus")
@@ -199,7 +199,7 @@ class LeverModeTests(unittest.TestCase):
         self.assertTrue(all(c.kwargs["stim_trigger"] for c in app.play_loaded_sound.call_args_list))
 
     def test_test_trials_never_reward_in_any_mode(self):
-        methods = load_methods("pyBEHAVIOR_v8.py", {"maybe_send_go_reward"})
+        methods = load_methods("pyBEHAVIOR_v9.py", {"maybe_send_go_reward"})
         for mode, release in [("simple", 1.5), ("window", 1.1), ("bonus", 1.0), ("bonus", 1.5)]:
             with self.subTest(mode=mode, release=release):
                 app = LeverHarness(mode)
@@ -214,7 +214,7 @@ class LeverModeTests(unittest.TestCase):
                 app.send_reward_pulses.assert_not_called()
 
     def test_go_sequence_cutoff_uses_inclusive_final_clip_end(self):
-        methods = load_methods("pyBEHAVIOR_v8.py", {"start_active_lever_trial", "play_next_lever_sound"})
+        methods = load_methods("pyBEHAVIOR_v9.py", {"start_active_lever_trial", "play_next_lever_sound"})
         for release, expected_hit in [(None, 0), (2.199, 1), (2.2, 1), (2.201, 0)]:
             with self.subTest(release=release):
                 app = LeverHarness("bonus")
@@ -312,7 +312,7 @@ class LeverModeTests(unittest.TestCase):
         self.assertEqual(written, "StartSeq=1\nEndSeq=6\nLeverTestSoundId=10\nLeverGoWeight=0.8\nLeverTestWeight=0.2\nLeverRewardTestTrials=1\n")
 
     def test_bonus_probability_and_other_modes(self):
-        methods = load_methods("pyBEHAVIOR_v8.py", {
+        methods = load_methods("pyBEHAVIOR_v9.py", {
             "maybe_send_go_reward", "get_classic_go_reward_delay_s", "get_reward_output_side",
         })
         methods["random"] = SimpleNamespace(random=lambda: 0.75)

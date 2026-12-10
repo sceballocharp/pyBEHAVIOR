@@ -2570,6 +2570,12 @@ class BehaviorAcquisitionApp(tk.Tk):
                     if crossed_up and self.is_within_active_response_window(sample_time_s):
                         self.add_active_lick()
                 elif self.is_within_active_response_window(sample_time_s):
+                    response_start_s = getattr(self, "active_fork_response_start_s", None)
+                    if response_start_s is not None and sample_time_s < response_start_s:
+                        # Track whether the fork is occupied at onset without
+                        # crediting any time before the cue.
+                        self.active_high_start_s = response_start_s if is_high else None
+                        continue
                     if crossed_up:
                         self.active_high_start_s = sample_time_s
                     elif crossed_down:
@@ -3355,6 +3361,18 @@ class BehaviorAcquisitionApp(tk.Tk):
             self.send_light_trigger_pulse(from_worker=True, stim_trigger=light_stimulus)
         if self.play_sound_on_crossing.get() and sound_id > 0:
             self.play_loaded_sound(sound_id=sound_id, from_worker=True, start_s=trial_start_s, stim_trigger=True)
+            if not self.is_lick_trigger():
+                row = self.get_active_trial_row()
+                onset_s = row.get("sound_onset_s") if row is not None else None
+                if onset_s is not None:
+                    response_window_s = self.active_response_end_s - trial_start_s
+                    # In buffered acquisition the logged onset and trigger can
+                    # differ. Scoring cannot begin before the trial exists.
+                    response_start_s = max(trial_start_s, onset_s)
+                    self.active_fork_response_start_s = response_start_s
+                    self.active_response_end_s = response_start_s + response_window_s
+                    self.active_trial_end_s = self.active_response_end_s
+                    self.active_high_start_s = response_start_s
         self.last_trigger_time = trial_start_s
         trial_type_id, trial_type = stimulus["trial_type_id"], stimulus["trial_type"]
         light_code = stimulus["light_code"]
@@ -3367,6 +3385,7 @@ class BehaviorAcquisitionApp(tk.Tk):
 
     def start_active_trial(self, trigger_time_s, iti_s):
         response_window_s = max(0.0, self.parse_float(self.response_window_s, 2))
+        self.active_fork_response_start_s = None
         self.active_trial_index = self.trial_index
         self.active_trial_start_s = trigger_time_s
         self.active_response_end_s = trigger_time_s + response_window_s
@@ -4536,6 +4555,9 @@ class BehaviorAcquisitionApp(tk.Tk):
 
     def get_hit_threshold_s(self):
         response_window_s = max(0.0, self.parse_float(self.response_window_s, 2))
+        fork_response_start_s = getattr(self, "active_fork_response_start_s", None)
+        if fork_response_start_s is not None:
+            response_window_s = self.active_response_end_s - fork_response_start_s
         raw_value = max(0.0, self.parse_float(self.hit_threshold_s, 50))
         if raw_value <= 1.0:
             return raw_value
@@ -4881,6 +4903,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         return None
 
     def clear_active_trial(self):
+        self.active_fork_response_start_s = None
         self.active_trial_index = None
         self.active_trial_start_s = None
         self.active_trial_end_s = None
@@ -5936,6 +5959,7 @@ class BehaviorAcquisitionApp(tk.Tk):
 
         for column, description in {
             "trigger_time_s": "Trial trigger time relative to acquisition start, in seconds.",
+            "sound_onset_s": "Recorded sound playback onset relative to acquisition start, in seconds.",
             "crossing_duration_s": "Measured crossing duration in seconds.",
             "trial_end_s": "Task-state trial end relative to acquisition start, in seconds.",
             "punishment_sound_start_s": "Punishment sound onset relative to acquisition start, in seconds.",

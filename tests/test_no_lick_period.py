@@ -7,7 +7,7 @@ from test_lever_modes import load_methods, Var
 from test_dmts_trial_start import harness
 
 
-METHODS = load_methods("pyBEHAVIOR_v8.py", {"get_dmts_lick_crossings"})
+METHODS = load_methods("pyBEHAVIOR_v9.py", {"get_dmts_lick_crossings"})
 
 
 def app(lick=True):

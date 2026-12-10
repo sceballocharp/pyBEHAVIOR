@@ -6,7 +6,7 @@ from types import SimpleNamespace, MethodType
 from unittest.mock import Mock
 from test_lever_modes import load_methods
 
-METHODS = load_methods('pyBEHAVIOR_v8.py', {'_draw_smart_task_shading', '_draw_recent_trial_strip', '_draw_trial_number_ticks', '_draw_smart_task_boundaries'})
+METHODS = load_methods('pyBEHAVIOR_v9.py', {'_draw_smart_task_shading', '_draw_recent_trial_strip', '_draw_trial_number_ticks', '_draw_smart_task_boundaries'})
 
 class SmartTaskShadingTests(unittest.TestCase):
     def app(self):
@@ -40,7 +40,7 @@ class SmartTaskShadingTests(unittest.TestCase):
         self.assertLess(max(shaded),min(outcomes))
 
     def test_phase_snapshot_is_classic_only_and_remains_after_transition(self):
-        source=Path(__file__).resolve().parents[1]/'pyBEHAVIOR_v8.py'
+        source=Path(__file__).resolve().parents[1]/'pyBEHAVIOR_v9.py'
         tree=ast.parse(source.read_text(encoding='utf-8'))
         method=next(n for n in ast.walk(tree) if isinstance(n,ast.FunctionDef) and n.name=='create_trial')
         value=next(v for n in ast.walk(method) if isinstance(n,ast.Dict)

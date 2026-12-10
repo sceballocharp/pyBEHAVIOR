@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 from test_lever_modes import load_methods, Var
 
 
-METHODS = load_methods("pyBEHAVIOR_v8.py", {"stop_at_trial_limit", "acquisition_loop", "_process_audio_events"})
+METHODS = load_methods("pyBEHAVIOR_v9.py", {"stop_at_trial_limit", "acquisition_loop", "_process_audio_events"})
 METHODS.update(time=time, queue=queue, traceback=traceback)
 
 

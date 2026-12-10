@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 
 class TaskLabelTests(unittest.TestCase):
     def test_sequence_labels_follow_selected_task(self):
-        path=Path(__file__).resolve().parents[1]/'pyBEHAVIOR_v8.py'
+        path=Path(__file__).resolve().parents[1]/'pyBEHAVIOR_v9.py'
         tree=ast.parse(path.read_text(encoding='utf-8'))
         node=next(n for n in ast.walk(tree) if isinstance(n,ast.FunctionDef) and n.name=='update_task_parameter_visibility')
         namespace={}
@@ -26,7 +26,7 @@ class TaskLabelTests(unittest.TestCase):
             self.assertIn(words,label)
 
     def test_button_and_header_scope_are_explicit(self):
-        source=(Path(__file__).resolve().parents[1]/'pyBEHAVIOR_v8.py').read_text(encoding='utf-8')
+        source=(Path(__file__).resolve().parents[1]/'pyBEHAVIOR_v9.py').read_text(encoding='utf-8')
         self.assertNotIn('text="Results Figure"',source)
         self.assertIn('text="Session Overview", command=self.open_results_window',source)
         self.assertIn('Session-wide: HIT {hit_text}   CR {cr_text}',source)

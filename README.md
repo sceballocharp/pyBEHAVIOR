@@ -1,16 +1,17 @@
-# pyBEHAVIOR v8
+# pyBEHAVIOR v9
 
-V8 development continues on `main`. Launch it with `run_pyBEHAVIOR_v8.bat`. The v7 application, launcher, and parameter reference are retained unchanged as the v7 baseline. Shared modules continue to evolve with v8.
+V9 development continues on `main`. Launch it with `run_pyBEHAVIOR_v9.bat`. Earlier runtime versions are kept in [OldVersions](OldVersions/).
 
-`pyBEHAVIOR_v8.py` is a Python/Tkinter acquisition interface for closed-loop behavioral experiments. It runs NI-DAQ acquisition, sound playback, reward outputs, live plotting, trial logging, protocol import, and NWB export from one GUI.
+`pyBEHAVIOR_v9.py` is a Python/Tkinter acquisition interface for closed-loop behavioral experiments. It runs NI-DAQ acquisition, sound playback, reward outputs, live plotting, trial logging, protocol import, and NWB export from one GUI.
 
-The current v8 runtime supports four behavior families:
+The current v9 runtime supports these tasks:
 
 - Classic Go/No-Go
 - Lever
 - DMTS
 - tAC
 - tAC pretraining
+- Passive
 
 ## What It Does
 
@@ -31,14 +32,14 @@ The current v8 runtime supports four behavior families:
 
 | File | Purpose |
 | --- | --- |
-| `pyBEHAVIOR_v8.py` | Main acquisition GUI and runtime logic. |
+| `pyBEHAVIOR_v9.py` | Main acquisition GUI and runtime logic. |
 | `pyBEHAVIOR_v8_parameters.md` | Compact user-facing parameter reference. |
 | `protocol_generator.py` | GUI tool for creating parameter `.dat` files. |
-| `braincodec/tk_panel.py` | Reusable Braincodec tab/panel used by `pyBEHAVIOR_v8.py`. |
+| `braincodec/tk_panel.py` | Reusable Braincodec tab/panel used by `pyBEHAVIOR_v9.py`. |
 | `braincodec/remote_runner.py` | Small HTTP runner intended to run on the PYNQ/Braincodec machine. |
 | `docs/` | Maintainer documentation split by subsystem. |
 | `protocols/` | Example/generated protocol files. |
-| `run_pyBEHAVIOR_v8.bat` | Windows launcher for the main app using the local `.venv`. |
+| `run_pyBEHAVIOR_v9.bat` | Windows launcher for the main app using the local `.venv`. |
 | `run_protocol_generator.bat` | Windows launcher for the protocol generator. |
 | `requirements.txt` | Python dependencies. |
 
@@ -47,13 +48,13 @@ The current v8 runtime supports four behavior families:
 On a Windows acquisition computer:
 
 ```bat
-run_pyBEHAVIOR_v8.bat
+run_pyBEHAVIOR_v9.bat
 ```
 
 Or launch directly:
 
 ```bat
-.venv\Scripts\python.exe pyBEHAVIOR_v8.py
+.venv\Scripts\python.exe pyBEHAVIOR_v9.py
 ```
 
 To create or edit a protocol file:
@@ -64,7 +65,7 @@ run_protocol_generator.bat
 
 ## Typical Session Workflow
 
-1. Launch `pyBEHAVIOR_v8`.
+1. Launch `pyBEHAVIOR_v9`.
 2. Set user, mouse, project, save root, NI device, channels, acquisition rate, and output format.
 3. Import a protocol `.dat` file or edit the GUI parameters.
 4. Choose the NI setup script and sound file.
@@ -97,7 +98,7 @@ On the Windows acquisition computer:
 
 ```bat
 cd C:\Users\Behaviour_2\Documents\GitHub\pyBEHAVIOR
-.venv\Scripts\python.exe pyBEHAVIOR_v8.py
+.venv\Scripts\python.exe pyBEHAVIOR_v9.py
 ```
 
 The GUI has two top-level tabs:
@@ -311,6 +312,6 @@ Detailed maintainer docs live in [docs/README.md](docs/README.md):
 
 ## Session history
 
-V8 automatically maintains `session_history_<computer-name>.json` in the main application folder, using the hostname of the computer running pyBEHAVIOR. Each computer keeps its own history. One entry per acquisition run records user, animal ID, project, configured sound ID list, start/stop times, simulation mode, trials started, and successful reward pulses (including manual pulses during the run). It writes only at session start and stop (closing the window also stops the session). A run interrupted by a crash retains its start entry with status `running` and zero counts. This local history is excluded from Git.
+V9 automatically maintains `session_history_<computer-name>.json` in the main application folder, using the hostname of the computer running pyBEHAVIOR. Each computer keeps its own history. One entry per acquisition run records user, animal ID, project, configured sound ID list, start/stop times, simulation mode, trials started, and successful reward pulses (including manual pulses during the run). It writes only at session start and stop (closing the window also stops the session). A run interrupted by a crash retains its start entry with status `running` and zero counts. This local history is excluded from Git.
 
 When a session stops, its history entry also saves the sequence values and weights as displayed at Stop, plus the DMTS Sound / Light probabilities and NonMatch Only Sounds option.

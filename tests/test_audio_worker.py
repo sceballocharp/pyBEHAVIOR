@@ -26,7 +26,7 @@ class AudioWorkerTests(unittest.TestCase):
             self.assertTrue(audio.busy)
             with self.assertRaises(AudioBusyError):
                 audio.submit(AudioJob(np.ones(100), 1000))
-            methods = load_methods('pyBEHAVIOR_v8.py', {'acquisition_loop', '_process_audio_events'})
+            methods = load_methods('pyBEHAVIOR_v9.py', {'acquisition_loop', '_process_audio_events'})
             methods.update(time=time, queue=queue)
             app = SimpleNamespace(rate_hz=Var('1000'), callback_s=Var('0.001'),
                 parse_float=lambda var, default: float(var.get()),
@@ -113,7 +113,7 @@ class AudioWorkerTests(unittest.TestCase):
         app.start_active_dmts_trial.assert_called_once()
 
     def test_actual_start_is_recorded_and_playback_failure_requests_stop(self):
-        method = load_methods('pyBEHAVIOR_v8.py', {'_process_audio_events'})
+        method = load_methods('pyBEHAVIOR_v9.py', {'_process_audio_events'})
         method.update(queue=queue)
         events = queue.Queue()
         events.put({'kind': 'started', 'token': 'one', 'started_at': 102.7})
@@ -135,7 +135,7 @@ class AudioWorkerTests(unittest.TestCase):
         self.assertAlmostEqual(app._audio_block_until_s, 3.2)
 
     def test_normal_sound_is_rejected_during_punishment(self):
-        method = load_methods('pyBEHAVIOR_v8.py', {'play_loaded_sound'})['play_loaded_sound']
+        method = load_methods('pyBEHAVIOR_v9.py', {'play_loaded_sound'})['play_loaded_sound']
         app = SimpleNamespace(_audio_worker=SimpleNamespace(busy=True),
                               plot_queue=queue.Queue(), get_sound_by_id=Mock())
         self.assertIsNone(method(app, sound_id=1))
@@ -148,9 +148,10 @@ class AudioWorkerTests(unittest.TestCase):
         started.assert_called_once()
 
     def test_stop_defers_resource_cleanup_until_workers_finish(self):
-        method = load_methods('pyBEHAVIOR_v8.py', {'stop_live'})['stop_live']
+        method = load_methods('pyBEHAVIOR_v9.py', {'stop_live'})['stop_live']
         audio = SimpleNamespace(request_stop=Mock(), is_alive=lambda: True)
         app = SimpleNamespace(_audio_worker=audio, acq_thread=None,
+            stop_camera_recording=Mock(return_value=False),
             cancel_reward_train=Mock(), set_status=Mock(), after=Mock(return_value='poll'),
             _poll_stop_live=Mock(), close_tasks=Mock(), close_behavior_signal_file=Mock(), running=True)
         method(app)
@@ -161,9 +162,10 @@ class AudioWorkerTests(unittest.TestCase):
         self.assertEqual(app._stop_after_id, 'poll')
 
     def test_final_stop_drains_audio_before_closing_files_and_window(self):
-        method = load_methods('pyBEHAVIOR_v8.py', {'stop_live'})['stop_live']
+        method = load_methods('pyBEHAVIOR_v9.py', {'stop_live'})['stop_live']
         order = []
         app = SimpleNamespace(_audio_worker=SimpleNamespace(request_stop=Mock(), is_alive=lambda: False),
+            stop_camera_recording=Mock(return_value=False),
             acq_thread=SimpleNamespace(is_alive=lambda: False), running=False,
             _close_after_stop=True, cancel_reward_train=Mock(), active_trial_index=None,
             _process_audio_events=lambda: order.append('audio'),

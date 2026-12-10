@@ -19,7 +19,7 @@ NAMES = {'update_smart_task', 'update_gonogo_smart_task', 'generate_sequence',
          '_draw_recent_trial_strip', '_draw_rate_panel', '_draw_condition_panel',
          '_draw_crossing_duration_panel', '_draw_polyline', '_draw_upcoming_trials',
          '_draw_smart_task_shading', '_draw_smart_task_boundaries', '_draw_trial_number_ticks'}
-METHODS = load_methods('pyBEHAVIOR_v8.py', NAMES)
+METHODS = load_methods('pyBEHAVIOR_v9.py', NAMES)
 METHODS.update(math=math, random=random, statistics=statistics, threading=threading, queue=queue)
 
 

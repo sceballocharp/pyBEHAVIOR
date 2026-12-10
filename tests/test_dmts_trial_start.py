@@ -9,7 +9,7 @@ from unittest.mock import Mock
 from test_lever_modes import load_methods, Var
 
 
-METHODS = load_methods("pyBEHAVIOR_v8.py", {
+METHODS = load_methods("pyBEHAVIOR_v9.py", {
     "check_trigger", "apply_trial_timeout", "finish_active_dmts_timeline",
     "update_dmts_lapse_state", "prepare_next_dmts_light_trial", "get_dmts_modality_probabilities",
 })

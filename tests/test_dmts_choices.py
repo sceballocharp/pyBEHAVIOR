@@ -13,7 +13,7 @@ NAMES = {
     "get_reward_output_side", "apply_trial_timeout",
     "is_active_dmts_blank",
 }
-METHODS = load_methods("pyBEHAVIOR_v8.py", NAMES)
+METHODS = load_methods("pyBEHAVIOR_v9.py", NAMES)
 
 
 def harness(match=True, lick=True, minimum=2):
@@ -223,7 +223,7 @@ class DMTSPunishmentNoiseTests(unittest.TestCase):
 
     def test_repeats_are_concatenated_for_one_contiguous_playback(self):
         import numpy as np
-        methods = load_methods('pyBEHAVIOR_v8.py', {'play_loaded_sound'})
+        methods = load_methods('pyBEHAVIOR_v9.py', {'play_loaded_sound'})
         backend = SimpleNamespace(play=Mock())
         methods.update(np=np, nidaqmx=None, sd=backend)
         app = SimpleNamespace(get_sound_by_id=lambda sound_id: np.array([1.0, -1.0]),

@@ -59,7 +59,7 @@ For `TriggerTypeDropDown=Lick`:
 - Lick threshold crossings are counted during the active response window.
 - A lick that starts during ITI is not meant to be the required trial-start event.
 
-For classic Go/No-Go, `ResponseWindow_s` starts at trial start. The sound is played inside that window, so the protocol preview should not draw the response/reward window as starting after sound offset. `RewardDelay_s` delays the response-contingent GO reward from the HIT time; it does not delay or move the scoring window.
+In v9 Classic Go/No-Go with IRFork, the recorded sound playback onset opens the response window. If playback is disabled or no onset is recorded, the window opens at the trial trigger. Lick mode opens the window at trial start. The window lasts `ResponseWindow_s`.
 
 ### IRFork Scoring
 
@@ -71,13 +71,13 @@ Functions:
 - `get_active_crossing_total(sample_time_s)`
 - `get_hit_threshold_s()`
 
-For GO trials, HIT requires total time above threshold to reach:
+Only fork occupancy inside the response window counts. A hold that starts before sound onset contributes from onset onward if the fork is still occupied. For GO trials, HIT requires total time at or above the voltage threshold to reach:
 
 ```text
 ResponseWindow_s * HITThreshold_percent / 100
 ```
 
-For no-go trials, reaching that same threshold is FA; otherwise CR.
+The runtime interprets settings from 0 through 1 as seconds and settings above 1 as percentages, capped at 100%. For no-go trials, reaching the same duration criterion is FA; otherwise CR.
 
 ### Lick Scoring
 

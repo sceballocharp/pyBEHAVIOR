@@ -22,7 +22,7 @@ class NWBTrialTimingTests(unittest.TestCase):
     def test_playback_start_callback_anchors_both_nwb_traces(self):
         names = {"play_loaded_sound", "nwb_contract_trial_anchor_s",
                  "build_contract_trial_type_trace", "build_contract_sound_traces"}
-        methods = load_methods("pyBEHAVIOR_v8.py", names)
+        methods = load_methods("pyBEHAVIOR_v9.py", names)
         methods.update(np=np, nidaqmx=object())
         row = {"trigger_time_s": "1.0", "sound_id": 3, "sound_onset_s": None}
         app = SimpleNamespace(
@@ -50,7 +50,7 @@ class NWBTrialTimingTests(unittest.TestCase):
             "nwb_contract_trial_anchor_s", "build_contract_trial_type_trace",
             "validate_nwb_contract_hdf5", "decode_hdf5_string",
         }
-        methods = load_methods("pyBEHAVIOR_v8.py", names)
+        methods = load_methods("pyBEHAVIOR_v9.py", names)
         methods.update(
             h5py=h5py, np=np, re=re, datetime=datetime, timezone=timezone, NWBFile=NWBFile,
             NWBHDF5IO=NWBHDF5IO, TimeSeries=TimeSeries, TimeIntervals=TimeIntervals,

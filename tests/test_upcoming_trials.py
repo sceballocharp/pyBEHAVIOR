@@ -4,7 +4,7 @@ from types import SimpleNamespace, MethodType
 from unittest.mock import Mock
 from test_lever_modes import load_methods, Var
 
-METHODS = load_methods('pyBEHAVIOR_v8.py', {'get_upcoming_gonogo_trials', 'get_upcoming_dmts_trials', '_draw_upcoming_trials'})
+METHODS = load_methods('pyBEHAVIOR_v9.py', {'get_upcoming_gonogo_trials', 'get_upcoming_dmts_trials', '_draw_upcoming_trials'})
 
 def harness():
     app = SimpleNamespace(is_dmts_task=lambda:False, is_lever_task=lambda:False,

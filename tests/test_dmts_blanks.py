@@ -15,7 +15,7 @@ import protocol_generator as pg
 NAMES = {"start_active_dmts_trial", "choose_dmts_trial_sound_ids", "get_reward_pulse_s",
          "generate_sequence", "_parse_number_list", "get_dmts_modality_probabilities", "consume_next_dmts_trial_type",
          "nwb_contract_trial_anchor_s", "nwb_contract_hmcf", "nwb_contract_trial_type"}
-METHODS = load_methods("pyBEHAVIOR_v8.py", NAMES)
+METHODS = load_methods("pyBEHAVIOR_v9.py", NAMES)
 METHODS.update(math=math, random=random)
 
 

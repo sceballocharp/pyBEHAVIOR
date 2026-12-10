@@ -151,7 +151,7 @@ class EntryBindingTests(unittest.TestCase):
         self.assertEqual(weights.source.get(), '0.4 0.4 0.2')
 
     def test_imported_nogo_id_survives_nested_validation_and_sequence_generation(self):
-        methods = load_methods('pyBEHAVIOR_v8.py', {
+        methods = load_methods('pyBEHAVIOR_v9.py', {
             'sync_classic_sound_ids', 'generate_sequence', '_parse_number_list',
             'read_parameters_file', 'classify_trial_sound', 'apply_imported_parameters'})
         methods.update(math=math, random=random)
@@ -171,7 +171,7 @@ class EntryBindingTests(unittest.TestCase):
                      'read_parameters_file', 'classify_trial_sound', 'apply_imported_parameters'):
             setattr(app, name, MethodType(methods[name], app))
         app._entry_validation = self.manager
-        source = Path(__file__).resolve().parents[1] / 'pyBEHAVIOR_v8.py'
+        source = Path(__file__).resolve().parents[1] / 'pyBEHAVIOR_v9.py'
         tree = ast.parse(source.read_text(encoding='utf-8'))
         importer = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == 'apply_imported_parameters')
         mapping = next(n.value for n in ast.walk(importer) if isinstance(n, ast.Assign)

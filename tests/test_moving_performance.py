@@ -8,7 +8,7 @@ from test_lever_modes import load_methods
 
 
 
-DRAW=load_methods('pyBEHAVIOR_v8.py', {'_draw_rate_panel'})['_draw_rate_panel']
+DRAW=load_methods('pyBEHAVIOR_v9.py', {'_draw_rate_panel'})['_draw_rate_panel']
 
 def row(kind, result, ended=True):
 

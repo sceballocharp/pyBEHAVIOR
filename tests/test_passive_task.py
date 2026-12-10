@@ -9,14 +9,12 @@ import numpy as np
 from scipy.io import savemat
 
 import protocol_generator as pg
-from pyBEHAVIOR_v8 import BehaviorAcquisitionApp
+from pyBEHAVIOR_v9 import BehaviorAcquisitionApp
 from test_dmts_protocol_generator import GeneratorHarness, Variable
 
 
 class PassiveTests(unittest.TestCase):
     def test_v9_overview_plots_gui_reward_delay_from_sound_onset(self):
-        from pyBEHAVIOR_v9 import BehaviorAcquisitionApp as AppV9
-
         rows = [
             {"trial": 1, "TrialType": "1 Passive", "trigger_time_s": "1", "trial_end_s": "4"},
             {"trial": 2, "TrialType": "1 Passive", "trigger_time_s": "5", "trial_end_s": "8"},
@@ -29,10 +27,10 @@ class PassiveTests(unittest.TestCase):
         for row, onset, delay in zip(rows, (1.5, 6), (0.5, 1.5)):
             app.get_active_trial_row = lambda row=row: row
             app.passive_reward_delay_s = delay
-            AppV9.start_passive_sound(app, {"started_at": onset}, {"origin": 0})
+            BehaviorAcquisitionApp.start_passive_sound(app, {"started_at": onset}, {"origin": 0})
 
         canvas = Mock()
-        AppV9._draw_passive_lick_panel(app, canvas, rows, 0, 600, 100, 160)
+        BehaviorAcquisitionApp._draw_passive_lick_panel(app, canvas, rows, 0, 600, 100, 160)
         markers = [call.args for call in canvas.create_line.call_args_list if call.kwargs.get("fill") == "#d97904"]
         np.testing.assert_allclose(markers, [(150, 100, 150, 130), (250, 130, 250, 160)])
 
@@ -62,9 +60,9 @@ class PassiveTests(unittest.TestCase):
         canvas = Mock()
         rows = [
             {"trial": 2, "TrialType": "1 Passive", "trigger_time_s": "1", "trial_end_s": "2",
-             "reward_target_s": 1.5},
+             "sound_onset_s": 1.0, "reward_target_s": 1.5},
             {"trial": 3, "TrialType": "1 Passive", "trigger_time_s": "4", "trial_end_s": "6",
-             "reward_target_s": 5.0},
+             "sound_onset_s": 4.0, "reward_target_s": 5.0},
         ]
         BehaviorAcquisitionApp._draw_passive_lick_panel(app, canvas, rows, 0, 500, 100, 160)
         licks = [call.args for call in canvas.create_line.call_args_list if call.kwargs.get("fill") == "#222222"]

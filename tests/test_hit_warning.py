@@ -5,7 +5,7 @@ from types import MethodType, SimpleNamespace
 from test_lever_modes import load_methods
 
 
-METHODS = load_methods("pyBEHAVIOR_v8.py", {"get_match_go_hit_rate"})
+METHODS = load_methods("pyBEHAVIOR_v9.py", {"get_match_go_hit_rate"})
 
 
 class HitWarningTests(unittest.TestCase):

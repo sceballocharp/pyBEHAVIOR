@@ -9,7 +9,7 @@ from test_dmts_trial_start import harness
 
 NAMES = {'get_dmts_modality_probabilities', 'prepare_next_dmts_light_trial',
          'start_active_dmts_trial', 'session_requires_sound_file', 'generate_sequence'}
-METHODS = load_methods('pyBEHAVIOR_v8.py', NAMES)
+METHODS = load_methods('pyBEHAVIOR_v9.py', NAMES)
 METHODS.update(math=math, random=random)
 
 class ModalityTests(unittest.TestCase):
