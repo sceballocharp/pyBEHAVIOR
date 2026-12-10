@@ -227,6 +227,8 @@ reward delay
 reward period / final scoring
 ```
 
+For audio trials, the recorded sample playback start (`sound_onset_s`) anchors the test. The test is scheduled at sample onset plus `SoundDuration_s` and `Delay_s`. The response window starts one configured sound duration later, and the reward period starts at response-window end plus `RewardDelay_s`. If playback produces no onset timestamp, timing uses the trial trigger.
+
 With `DMTSRandomMatchSounds=1`, audio Match trials draw one ID from `DMTSSoundIds` on each trial and repeat it for the test. With the setting off or an empty list, audio Match repeats `SampleSoundId`. Older protocols default to random Match selection. Audio NonMatch trials draw two distinct IDs from the list when `DMTSRandomMatchTrials=1`, and use the fixed sample and test IDs when it is off.
 
 ### Response Modes

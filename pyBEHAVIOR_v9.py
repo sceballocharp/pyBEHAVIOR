@@ -311,7 +311,6 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.camera_recording_line = None
         self.camera_stop_deadline = None
         self.camera_on = tk.BooleanVar(value=False)
-        self.camera_ttl_line = tk.StringVar()
         camera_group = ttk.LabelFrame(parameter_column, text="Camera")
         camera_group.grid(row=0, column=0, sticky="ew", pady=(0, 6))
         camera_group.columnconfigure(0, weight=1)
@@ -324,9 +323,8 @@ class BehaviorAcquisitionApp(tk.Tk):
         ttk.Checkbutton(camera_group, text="Camera ON", variable=self.camera_on).grid(
             row=2, column=0, sticky="w", padx=6
         )
-        self._entry(camera_group, 0, "Camera NI output (portN/lineN)", self.camera_ttl_line, width=16, row=3)
         ttk.Button(camera_group, text="Disarm Camera", command=self.disarm_camera).grid(
-            row=4, column=0, sticky="ew", padx=6, pady=4
+            row=3, column=0, sticky="ew", padx=6, pady=4
         )
 
         run_setup = ttk.LabelFrame(root, text="Control And Files")
@@ -833,13 +831,16 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.after(200, check_camera)
 
     def get_camera_recording_line(self):
-        output = self.camera_ttl_line.get().strip().lower()
-        if not re.fullmatch(r"port\d+/line\d+", output):
-            raise ValueError("Enter the wired camera NI output as portN/lineN.")
+        output = "port0/line2"
         if any(output == self.connections[key].lower() for key in (
-            "left_reward_output", "right_reward_output", "light_trigger_output", "stim_trigger_output"
+            "left_reward_output", "right_reward_output", "stim_trigger_output"
         )):
             raise ValueError(f"Camera NI output {output} is already assigned to another rig function.")
+        if output == self.connections["light_trigger_output"].lower() and (
+            self.braincodec_sequence_loaded
+            or (self.is_dmts_task() and self.get_dmts_modality_probabilities()[1] > 0)
+        ):
+            raise ValueError(f"Camera and light stimuli cannot use {output} in the same session.")
         device = self.device.get().strip() or self.connections["device"]
         return f"{device}/{output}"
 
@@ -3399,20 +3400,6 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.active_trial_index = self.trial_index
         self.active_trial_start_s = trigger_time_s
         self.active_response_end_s = None
-        self.active_dmts_response_start_s = trigger_time_s + sound_duration_s + delay_s + sound_duration_s
-        self.active_dmts_response_end_s = self.active_dmts_response_start_s + response_window_s
-        self.active_dmts_reward_start_s = self.active_dmts_response_end_s + reward_delay_s
-        self.active_trial_end_s = self.active_dmts_reward_start_s + reward_duration_s
-        # Keep recent timing markers after the active trial has been cleared.
-        oldest = trigger_time_s - max(1, self.parse_float(self.window_s, 10)) * 2
-        self.dmts_plot_windows = [
-            window for window in self.dmts_plot_windows if window[2] >= oldest
-        ]
-        self.dmts_plot_windows.append((
-            self.active_dmts_response_start_s,
-            self.active_dmts_response_end_s,
-            self.active_dmts_reward_start_s,
-        ))
         self.active_high_start_s = None
         self.active_crossing_total_s = 0.0
         self.active_lick_count = 0
@@ -3430,7 +3417,6 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.active_trial_extra_timeout_s = 0.0
         self.active_dmts_sample_sound_id = max(0, int(sample_sound_id if sample_sound_id is not None else self.parse_int(self.sample_sound_id, 1)))
         self.active_dmts_test_sound_id = max(0, int(test_sound_id if test_sound_id is not None else self.parse_int(self.test_sound_id, 2)))
-        self.active_dmts_test_sound_time_s = trigger_time_s + sound_duration_s + delay_s
         self.active_dmts_response_evaluated = False
         self.active_dmts_response_met = False
         self.active_dmts_low_start_s = None
@@ -3439,11 +3425,32 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.active_dmts_scored = False
         self.trigger_reset_seen_for_new_trial = False
         self.start_trial_state_interval(trigger_time_s)
-        if (getattr(self, 'dmts_light_client', None) is not None and getattr(self, '_dmts_trial_modality', 'light') == 'light'):
+        light_trial = getattr(self, 'dmts_light_client', None) is not None and getattr(self, '_dmts_trial_modality', 'light') == 'light'
+        sample_onset_s = trigger_time_s
+        if not light_trial and self.play_sound_on_crossing.get() and self.active_dmts_sample_sound_id > 0:
+            self.play_loaded_sound(sound_id=self.active_dmts_sample_sound_id, from_worker=True, start_s=trigger_time_s, stim_trigger=True)
+            recorded_onset_s = row.get("sound_onset_s") if row is not None else None
+            if recorded_onset_s is not None:
+                sample_onset_s = recorded_onset_s
+
+        self.active_dmts_test_sound_time_s = sample_onset_s + sound_duration_s + delay_s
+        self.active_dmts_response_start_s = self.active_dmts_test_sound_time_s + sound_duration_s
+        self.active_dmts_response_end_s = self.active_dmts_response_start_s + response_window_s
+        self.active_dmts_reward_start_s = self.active_dmts_response_end_s + reward_delay_s
+        self.active_trial_end_s = self.active_dmts_reward_start_s + reward_duration_s
+        # Keep recent timing markers after the active trial has been cleared.
+        oldest = trigger_time_s - max(1, self.parse_float(self.window_s, 10)) * 2
+        self.dmts_plot_windows = [
+            window for window in self.dmts_plot_windows if window[2] >= oldest
+        ]
+        self.dmts_plot_windows.append((
+            self.active_dmts_response_start_s,
+            self.active_dmts_response_end_s,
+            self.active_dmts_reward_start_s,
+        ))
+        if light_trial:
             self._dmts_light_test_confirmed = False
             self.trigger_dmts_light_phase('sample')
-        elif self.play_sound_on_crossing.get() and self.active_dmts_sample_sound_id > 0:
-            self.play_loaded_sound(sound_id=self.active_dmts_sample_sound_id, from_worker=True, start_s=trigger_time_s, stim_trigger=True)
 
     def is_lever_task(self):
         return self.task_type.get().strip().lower() == "lever"
@@ -6944,32 +6951,47 @@ class BehaviorAcquisitionApp(tk.Tk):
             canvas.create_text(center_x, bottom - 8, text=f"n={len(values)}", anchor="n", fill="#555555", font=("Segoe UI", 8))
 
     def _draw_passive_lick_panel(self, canvas, rows, left, right, top, bottom):
-        trials = [
-            (row["trial"], float(row["trigger_time_s"]), float(row["trial_end_s"]))
+        completed = [
+            row
             for row in rows
             if str(row.get("TrialType", "")).endswith(" Passive") and row.get("trial_end_s")
+        ]
+        trials = [
+            (row["trial"], float(row["trigger_time_s"]), float(row["trial_end_s"]), float(row["sound_onset_s"]))
+            for row in completed
+            if row.get("sound_onset_s") is not None
         ]
         if bottom <= top or right <= left:
             return
         canvas.create_text(left, top - 28, text="Passive licks by trial", anchor="w", fill="#333333")
         canvas.create_rectangle(left, top, right, bottom, outline="#dddddd")
         if not trials or self.passive_lick_recorded_through_s is None:
-            message = "Lick input unavailable" if trials else "No completed Passive trials yet"
+            if trials:
+                message = "Lick input unavailable"
+            elif completed:
+                message = "No recorded sound onset in completed Passive trials"
+            else:
+                message = "No completed Passive trials yet"
             canvas.create_text((left + right) / 2, (top + bottom) / 2, text=message, fill="#666666")
             return
 
-        window_s = max(5.0, max(end - start for _, start, end in trials))
-        scale = (right - left) / window_s
+        low_s = min(0.0, min(start - sound for _, start, _, sound in trials))
+        high_s = max(5.0, max(end - sound for _, _, end, sound in trials))
+        scale = (right - left) / (high_s - low_s)
+        zero_x = left - low_s * scale
         row_height = (bottom - top) / len(trials)
         tick_count = max(1, min(6, (bottom - top) // 14))
         tick_step = math.ceil(len(trials) / tick_count)
         licks = self.passive_lick_onsets
         rewards = sorted(start for start, _ in self.full_trigger_pulses)
-        for index, (trial_number, start, end) in enumerate(trials):
+        for index, (trial_number, start, end, sound) in enumerate(trials):
             y0, y1 = top + index * row_height, top + (index + 1) * row_height
             coverage_end = max(start, min(end, self.passive_lick_recorded_through_s))
-            if coverage_end - start < window_s:
-                coverage_x = left + (coverage_end - start) * scale
+            start_x = zero_x + (start - sound) * scale
+            if start_x > left:
+                canvas.create_rectangle(left, y0, start_x, y1, fill="#eeeeee", outline="")
+            coverage_x = zero_x + (coverage_end - sound) * scale
+            if coverage_x < right:
                 canvas.create_rectangle(coverage_x, y0, right, y1, fill="#eeeeee", outline="")
             for times, stop, color, width in (
                 (licks, coverage_end, "#222222", 1),
@@ -6977,17 +6999,21 @@ class BehaviorAcquisitionApp(tk.Tk):
             ):
                 first, last = bisect_left(times, start), bisect_left(times, stop)
                 for onset in times[first:last]:
-                    x = left + (onset - start) * scale
+                    x = zero_x + (onset - sound) * scale
                     canvas.create_line(x, y0, x, max(y0 + 1, y1), fill=color, width=width)
             if index % tick_step == 0:
                 canvas.create_text(left - 8, (y0 + y1) / 2, text=str(trial_number), anchor="e",
                                    fill="#555555", font=("Segoe UI", 8))
-        for tick in range(5):
-            offset = window_s * tick / 4
-            x = left + offset * scale
+        if low_s < 0:
+            canvas.create_line(zero_x, top, zero_x, bottom, fill="#999999", dash=(2, 3))
+        ticks = [high_s * tick / 4 for tick in range(5)]
+        if zero_x - left >= 32:
+            ticks.insert(0, low_s)
+        for offset in ticks:
+            x = zero_x + offset * scale
             canvas.create_line(x, bottom, x, bottom + 4, fill="#999999")
             canvas.create_text(x, bottom + 11, text=f"{offset:.3g}", fill="#555555", font=("Segoe UI", 8))
-        canvas.create_text((left + right) / 2, bottom + 24, text="Time from trial start (s)",
+        canvas.create_text((left + right) / 2, bottom + 24, text="Time from sound onset (s)",
                            fill="#555555", font=("Segoe UI", 8))
         canvas.create_text(left, top - 11, text="Trial", anchor="w", fill="#555555", font=("Segoe UI", 8))
         canvas.create_text(right, top - 11, text="Black  Lick    Orange  Reward", anchor="e",

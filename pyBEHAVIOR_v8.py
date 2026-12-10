@@ -3284,20 +3284,6 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.active_trial_index = self.trial_index
         self.active_trial_start_s = trigger_time_s
         self.active_response_end_s = None
-        self.active_dmts_response_start_s = trigger_time_s + sound_duration_s + delay_s + sound_duration_s
-        self.active_dmts_response_end_s = self.active_dmts_response_start_s + response_window_s
-        self.active_dmts_reward_start_s = self.active_dmts_response_end_s + reward_delay_s
-        self.active_trial_end_s = self.active_dmts_reward_start_s + reward_duration_s
-        # Keep recent timing markers after the active trial has been cleared.
-        oldest = trigger_time_s - max(1, self.parse_float(self.window_s, 10)) * 2
-        self.dmts_plot_windows = [
-            window for window in self.dmts_plot_windows if window[2] >= oldest
-        ]
-        self.dmts_plot_windows.append((
-            self.active_dmts_response_start_s,
-            self.active_dmts_response_end_s,
-            self.active_dmts_reward_start_s,
-        ))
         self.active_high_start_s = None
         self.active_crossing_total_s = 0.0
         self.active_lick_count = 0
@@ -3315,7 +3301,6 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.active_trial_extra_timeout_s = 0.0
         self.active_dmts_sample_sound_id = max(0, int(sample_sound_id if sample_sound_id is not None else self.parse_int(self.sample_sound_id, 1)))
         self.active_dmts_test_sound_id = max(0, int(test_sound_id if test_sound_id is not None else self.parse_int(self.test_sound_id, 2)))
-        self.active_dmts_test_sound_time_s = trigger_time_s + sound_duration_s + delay_s
         self.active_dmts_response_evaluated = False
         self.active_dmts_response_met = False
         self.active_dmts_low_start_s = None
@@ -3324,11 +3309,32 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.active_dmts_scored = False
         self.trigger_reset_seen_for_new_trial = False
         self.start_trial_state_interval(trigger_time_s)
-        if (getattr(self, 'dmts_light_client', None) is not None and getattr(self, '_dmts_trial_modality', 'light') == 'light'):
+        light_trial = getattr(self, 'dmts_light_client', None) is not None and getattr(self, '_dmts_trial_modality', 'light') == 'light'
+        sample_onset_s = trigger_time_s
+        if not light_trial and self.play_sound_on_crossing.get() and self.active_dmts_sample_sound_id > 0:
+            self.play_loaded_sound(sound_id=self.active_dmts_sample_sound_id, from_worker=True, start_s=trigger_time_s, stim_trigger=True)
+            recorded_onset_s = row.get("sound_onset_s") if row is not None else None
+            if recorded_onset_s is not None:
+                sample_onset_s = recorded_onset_s
+
+        self.active_dmts_test_sound_time_s = sample_onset_s + sound_duration_s + delay_s
+        self.active_dmts_response_start_s = self.active_dmts_test_sound_time_s + sound_duration_s
+        self.active_dmts_response_end_s = self.active_dmts_response_start_s + response_window_s
+        self.active_dmts_reward_start_s = self.active_dmts_response_end_s + reward_delay_s
+        self.active_trial_end_s = self.active_dmts_reward_start_s + reward_duration_s
+        # Keep recent timing markers after the active trial has been cleared.
+        oldest = trigger_time_s - max(1, self.parse_float(self.window_s, 10)) * 2
+        self.dmts_plot_windows = [
+            window for window in self.dmts_plot_windows if window[2] >= oldest
+        ]
+        self.dmts_plot_windows.append((
+            self.active_dmts_response_start_s,
+            self.active_dmts_response_end_s,
+            self.active_dmts_reward_start_s,
+        ))
+        if light_trial:
             self._dmts_light_test_confirmed = False
             self.trigger_dmts_light_phase('sample')
-        elif self.play_sound_on_crossing.get() and self.active_dmts_sample_sound_id > 0:
-            self.play_loaded_sound(sound_id=self.active_dmts_sample_sound_id, from_worker=True, start_s=trigger_time_s, stim_trigger=True)
 
     def is_lever_task(self):
         return self.task_type.get().strip().lower() == "lever"
