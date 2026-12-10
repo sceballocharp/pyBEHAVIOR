@@ -19,16 +19,12 @@ from vmbpy import *
 if len(sys.argv) > 1 and sys.argv[1].strip():
   OUTPUT_DIR = sys.argv[1].strip()
 else:
-  camera_root = (
-      r"D:/Vimba_camera" if os.path.isdir("D:/")
-      else os.path.join(os.environ.get("LOCALAPPDATA") or os.path.dirname(__file__), "Vimba_camera")
-  )
-  OUTPUT_DIR = os.path.join(camera_root, "standalone_session")
+  OUTPUT_DIR = r"D:/Vimba_camera/standalone_session"
 
 OUTPUT_FILE = os.path.join(OUTPUT_DIR, "Video.avi")
 PREVIEW_FILE = os.path.join(OUTPUT_DIR, "preview.png")
 METADATA_FILE = os.path.join(OUTPUT_DIR, "Video_frame_ids.csv")
-XML_CONFIG_FILE = sys.argv[2] if len(sys.argv) > 2 else "D:/test_camera/chronology_settings2.xml"
+XML_CONFIG_FILE = "D:/test_camera/chronology_settings2.xml"
 FPS = 30.0
 
 # Configuration de la communication série avec l'Arduino
@@ -217,8 +213,6 @@ def run_recording_phase(cam: Camera, xml_path: str):
 
   try:
     cam.start_streaming(handler=frame_handler, buffer_count=30)
-    with open(os.path.join(OUTPUT_DIR, "camera.ready"), "w"):
-      pass
 
     # Attendre explicitement le premier vrai trigger matériel avant de créer Video.avi et le CSV
     while not first_trigger_received.is_set():
