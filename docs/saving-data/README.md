@@ -139,7 +139,7 @@ See the [NWB data contract](../NWB_BEHAVIOR_GUI_DATA_CONTRACT.md) for downstream
 
 ## Trial Timing in NWB
 
-The `start_time` and `stop_time` columns in `nwb.trials` come from `trigger_time_s` and `trial_end_s`. Times are relative to acquisition start. Punishment playback and the inter-trial interval can extend past the task-state trial end. The session timestamps use the host clock captured at acquisition start when available. `NWBSessionClock` identifies the clock source.
+The `start_time` and `stop_time` columns in `nwb.trials` come from `trial_start_s` and `trial_end_s`. Older trial rows without `trial_start_s` use `trigger_time_s` as the start. The original trigger remains a separate NWB column. Times are relative to acquisition start. Punishment playback and the inter-trial interval can extend past the task-state trial end. The session timestamps use the host clock captured at acquisition start when available. `NWBSessionClock` identifies the clock source.
 
 The separate 10 Hz `TrialType` display trace uses this `NWBTrialAnchor` policy.
 

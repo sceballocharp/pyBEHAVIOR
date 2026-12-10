@@ -52,6 +52,7 @@ class LeverHarness:
         self.lever_bonus_pulses = Var("3")
         self.lever_req_rel_window = Var(mode == "window")
         self.active_high_start_s = 0.0
+        self.active_trial_start_s = 0.0
         self.active_trial_index = 1
         self.active_lever_low_start_s = None
         self.active_lever_cutoff_s = None

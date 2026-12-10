@@ -2567,7 +2567,8 @@ class BehaviorAcquisitionApp(tk.Tk):
                 if self.is_dmts_task():
                     self.update_active_dmts_trial(sample_time_s, is_high, crossed_up, crossed_down, dmts_lick_crossings)
                 elif self.is_lick_trigger():
-                    if crossed_up and self.is_within_active_response_window(sample_time_s):
+                    if (crossed_up and sample_time_s >= self.active_trial_start_s
+                            and self.is_within_active_response_window(sample_time_s)):
                         self.add_active_lick()
                 elif self.is_within_active_response_window(sample_time_s):
                     response_start_s = getattr(self, "active_fork_response_start_s", None)
@@ -2620,7 +2621,7 @@ class BehaviorAcquisitionApp(tk.Tk):
 
             if self.is_lick_trigger() and not self.is_dmts_task():
                 if self.start_classic_trial(sample_time_s, threshold, "ITI elapsed"):
-                    if crossed_up:
+                    if crossed_up and sample_time_s >= self.active_trial_start_s:
                         self.add_active_lick()
                     self.evaluate_active_trial(sample_time_s)
                 continue
@@ -3003,6 +3004,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             "trial": self.trial_index,
             "timestamp": timestamp,
             "trigger_time_s": f"{trigger_time_s:.6f}",
+            "trial_start_s": None if trial_type == "Passive" else trigger_time_s,
             "sound_onset_s": None,
             "test_sound_onset_s": None,
             "reward_target_s": None,
@@ -3233,8 +3235,9 @@ class BehaviorAcquisitionApp(tk.Tk):
                 trial_type_id=1, trial_type="Passive",
                 stimulus=self.make_trial_stimulus(sound_id=first),
             )
-            self.start_active_trial(sample_time_s, iti)
+            self.start_active_trial(sample_time_s, iti, start_state=False)
             self.active_trial_end_s = None
+            self.active_response_end_s = None
             self.passive_next_sound_id = first
             self.passive_next_sound_time_s = sample_time_s + self.passive_sound_delay_s
             self.passive_sound_pending = False
@@ -3293,6 +3296,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             return
         onset_s = event["started_at"] - metadata["origin"]
         row["sound_onset_s"] = onset_s
+        self.align_trial_to_stimulus(row, onset_s, start_state=True)
         if self.running and self.passive_reward_probability and self.trigger_output_on_crossing.get():
             self.passive_reward_due_s = onset_s + self.passive_reward_delay_s
             row["reward_target_s"] = self.passive_reward_due_s
@@ -3362,18 +3366,6 @@ class BehaviorAcquisitionApp(tk.Tk):
             self.send_light_trigger_pulse(from_worker=True, stim_trigger=light_stimulus)
         if self.play_sound_on_crossing.get() and sound_id > 0:
             self.play_loaded_sound(sound_id=sound_id, from_worker=True, start_s=trial_start_s, stim_trigger=True)
-            if not self.is_lick_trigger():
-                row = self.get_active_trial_row()
-                onset_s = row.get("sound_onset_s") if row is not None else None
-                if onset_s is not None:
-                    response_window_s = self.active_response_end_s - trial_start_s
-                    # In buffered acquisition the logged onset and trigger can
-                    # differ. Scoring cannot begin before the trial exists.
-                    response_start_s = max(trial_start_s, onset_s)
-                    self.active_fork_response_start_s = response_start_s
-                    self.active_response_end_s = response_start_s + response_window_s
-                    self.active_trial_end_s = self.active_response_end_s
-                    self.active_high_start_s = response_start_s
         self.last_trigger_time = trial_start_s
         trial_type_id, trial_type = stimulus["trial_type_id"], stimulus["trial_type"]
         light_code = stimulus["light_code"]
@@ -3384,7 +3376,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         ))
         return True
 
-    def start_active_trial(self, trigger_time_s, iti_s):
+    def start_active_trial(self, trigger_time_s, iti_s, *, start_state=True):
         response_window_s = max(0.0, self.parse_float(self.response_window_s, 2))
         self.active_fork_response_start_s = None
         self.active_trial_index = self.trial_index
@@ -3405,7 +3397,8 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.active_trial_base_iti_s = iti_s
         self.active_trial_extra_timeout_s = 0.0
         self.trigger_reset_seen_for_new_trial = False
-        self.start_trial_state_interval(trigger_time_s)
+        if start_state:
+            self.start_trial_state_interval(trigger_time_s)
 
     def start_active_dmts_trial(self, trigger_time_s, iti_s, sample_sound_id=None, test_sound_id=None):
         self.active_dmts_reminder = bool(getattr(self, "dmts_reminder_remaining", 0))
@@ -3453,7 +3446,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             self.play_loaded_sound(sound_id=self.active_dmts_sample_sound_id, from_worker=True, start_s=trigger_time_s, stim_trigger=True)
             recorded_onset_s = row.get("sound_onset_s") if row is not None else None
             if recorded_onset_s is not None:
-                sample_onset_s = recorded_onset_s
+                sample_onset_s = max(trigger_time_s, recorded_onset_s)
 
         self.active_dmts_test_sound_time_s = sample_onset_s + sound_duration_s + delay_s
         self.active_dmts_response_start_s = self.active_dmts_test_sound_time_s + sound_duration_s
@@ -3816,7 +3809,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             self.finish_active_tac_trial(self.active_trial_end_s)
 
         if self.active_trial_index is not None:
-            if self.is_within_active_response_window(sample_time_s):
+            if sample_time_s >= self.active_trial_start_s and self.is_within_active_response_window(sample_time_s):
                 if left_crossed_up:
                     self.add_active_tac_lick("left")
                 if right_crossed_up:
@@ -3828,11 +3821,12 @@ class BehaviorAcquisitionApp(tk.Tk):
             return
 
         if self.start_tac_trial(sample_time_s, self.get_tac_left_threshold(), "ITI elapsed"):
-            if left_crossed_up:
-                self.add_active_tac_lick("left")
-            if right_crossed_up:
-                self.add_active_tac_lick("right")
-            self.evaluate_active_tac_trial(sample_time_s)
+            if sample_time_s >= self.active_trial_start_s:
+                if left_crossed_up:
+                    self.add_active_tac_lick("left")
+                if right_crossed_up:
+                    self.add_active_tac_lick("right")
+                self.evaluate_active_tac_trial(sample_time_s)
 
     def add_active_tac_lick(self, side):
         if side == "left":
@@ -4348,10 +4342,29 @@ class BehaviorAcquisitionApp(tk.Tk):
         while self.trial_state_intervals and self.trial_state_intervals[0][1] is not None and self.trial_state_intervals[0][1] < oldest:
             self.trial_state_intervals.pop(0)
 
+    def align_trial_to_stimulus(self, row, onset_s, *, start_state=False):
+        trigger_s = float(row["trigger_time_s"])
+        start_s = max(trigger_s, onset_s)
+        previous_start_s = self.active_trial_start_s
+        self.active_trial_start_s = start_s
+        row["trial_start_s"] = start_s
+        last_interval = [] if start_state else self.trial_state_intervals[-1:]
+        if last_interval and last_interval[0][1] is None:
+            last_interval[0][0] = start_s
+        else:
+            self.start_trial_state_interval(start_s)
+        if self.active_response_end_s is not None:
+            self.active_response_end_s += start_s - previous_start_s
+            self.active_trial_end_s = self.active_response_end_s
+            if self.active_high_start_s is not None:
+                self.active_fork_response_start_s = start_s
+        if self.active_high_start_s is not None:
+            self.active_high_start_s = start_s
+
     def end_trial_state_interval(self, end_s):
         for interval in reversed(self.trial_state_intervals):
             if interval[1] is None:
-                interval[1] = end_s
+                interval[1] = max(interval[0], end_s)
                 break
 
     def get_lever_hold_time_s(self):
@@ -4373,7 +4386,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             return earliest_s <= release_time_s <= latest_s
         if not self.lever_require_release.get():
             return bool(self.active_lever_release_armed)
-        if self.active_high_start_s is None:
+        if self.active_high_start_s is None or release_time_s < self.active_high_start_s:
             return False
         hold_s = max(0.0, release_time_s - self.active_high_start_s)
         target_s = self.get_lever_hold_time_s()
@@ -4411,13 +4424,14 @@ class BehaviorAcquisitionApp(tk.Tk):
                 self.active_lever_cutoff_s = sample_time_s
                 self.plot_queue.put(("log", f"Lever GO sound {sound_id} unavailable; ending trial."))
             return
+        clip_onset_s = max(sample_time_s, self.__dict__.get("_last_sound_onset_s") or sample_time_s)
         if sound_id == end_id:
             self.active_lever_next_sound_time_s = None
             if not is_test:
-                self.active_lever_cutoff_s = sample_time_s + duration_s
+                self.active_lever_cutoff_s = clip_onset_s + duration_s
             return
         self.active_lever_sound_id = sound_id + 1
-        self.active_lever_next_sound_time_s = sample_time_s + max(0.0, duration_s) + self.lever_sound_gap_s
+        self.active_lever_next_sound_time_s = clip_onset_s + max(0.0, duration_s) + self.lever_sound_gap_s
 
     def evaluate_active_lever_trial(self, sample_time_s):
         row = self.get_active_trial_row()
@@ -4426,6 +4440,8 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.play_next_lever_sound(sample_time_s)
         if self.active_lever_cutoff_s is not None and sample_time_s >= self.active_lever_cutoff_s:
             self.finish_active_lever_trial(self.active_lever_cutoff_s, success=False)
+            return
+        if sample_time_s < self.active_high_start_s:
             return
         hold_s = max(0.0, sample_time_s - self.active_high_start_s)
         row["crossing_duration_s"] = f"{hold_s:.6f}"
@@ -4452,6 +4468,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         hold_s = 0.0
         if hold_end_s is None:
             hold_end_s = trial_end_s
+        trial_end_s = max(trial_end_s, self.active_trial_start_s)
         if self.active_high_start_s is not None:
             hold_s = max(0.0, hold_end_s - self.active_high_start_s)
         success = bool(success or row["HIT"])
@@ -5329,6 +5346,8 @@ class BehaviorAcquisitionApp(tk.Tk):
     def play_loaded_sound(self, use_sequence=False, from_worker=False, sound_id=None, start_s=None,
                           level_multiplier=1.0, repeats=1, stim_trigger=False, onset_field="sound_onset_s"):
         """Log playback at backend start; retain start_s for callers with scheduled times."""
+        if from_worker:
+            self._last_sound_onset_s = None
         audio = self.__dict__.get("_audio_worker")
         if audio is not None and audio.busy:
             self.plot_queue.put(("log", "Sound request rejected: FA noise is still playing."))
@@ -5379,9 +5398,12 @@ class BehaviorAcquisitionApp(tk.Tk):
             onset_s = onset_perf - origin if origin is not None else None
             self.record_sound_output(signal, fs, sound_id, start_s=onset_s)
             if from_worker and onset_s is not None:
+                self._last_sound_onset_s = onset_s
                 row = self.get_active_trial_row()
                 if row is not None and row.get(onset_field) is None:
                     row[onset_field] = onset_s
+                    if onset_field == "sound_onset_s" and "trial_start_s" in row:
+                        self.align_trial_to_stimulus(row, onset_s)
         if from_worker:
             self.plot_queue.put(("log", msg))
         else:
@@ -5913,7 +5935,8 @@ class BehaviorAcquisitionApp(tk.Tk):
             if trial_id in seen_ids:
                 raise ValueError(f"Duplicate NWB trial ID: {trial_id}.")
             seen_ids.add(trial_id)
-            start = self.nwb_optional_trial_time(row, "trigger_time_s")
+            start_field = "trial_start_s" if "trial_start_s" in row else "trigger_time_s"
+            start = self.nwb_optional_trial_time(row, start_field)
             stop = self.nwb_optional_trial_time(row, "trial_end_s")
             if id(row) in candidate_ids and 0 <= start <= stop <= duration_s:
                 trials.append((trial_id, row, start, stop))
@@ -5926,11 +5949,11 @@ class BehaviorAcquisitionApp(tk.Tk):
 
         nwbfile.trials = TimeIntervals(
             name="trials",
-            description="Behavioral trials from the recorded trigger to the task-state trial end. "
+            description="Behavioral trials from the effective stimulus-aligned start to the task-state trial end. "
                         "Post-trial punishment and inter-trial time can extend beyond this interval.",
             id=np.asarray([item[0] for item in trials], dtype="int64"),
             columns=[
-                VectorData(name="start_time", description="Trial trigger in acquisition seconds.",
+                VectorData(name="start_time", description="Effective trial start in acquisition seconds.",
                            data=np.asarray([item[2] for item in trials], dtype="float64")),
                 VectorData(name="stop_time", description="Task-state trial end in acquisition seconds.",
                            data=np.asarray([item[3] for item in trials], dtype="float64")),
@@ -5969,6 +5992,7 @@ class BehaviorAcquisitionApp(tk.Tk):
 
         for column, description in {
             "trigger_time_s": "Trial trigger time relative to acquisition start, in seconds.",
+            "trial_start_s": "Effective trial-state start relative to acquisition start, in seconds.",
             "sound_onset_s": "Recorded sound playback onset relative to acquisition start, in seconds.",
             "test_sound_onset_s": "Recorded DMTS test sound playback onset relative to acquisition start, in seconds.",
             "crossing_duration_s": "Measured crossing duration in seconds.",
@@ -6087,7 +6111,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             ("NWBOriginalTrialRows", len(self.trial_rows)),
             ("NWBTrialAnchor", "sound_epoch_start_or_trigger_time"),
             ("NWBExporter", "pyBEHAVIOR_v9.py"),
-            ("NWBTrialInterval", "trigger_time_s_to_task_state_trial_end_s"),
+            ("NWBTrialInterval", "trial_start_s_to_task_state_trial_end_s"),
             ("NWBSessionClock", "host_clock_at_acquisition_start" if self.acq_start_wall_time is not None
              else "export_clock_fallback"),
         ]
@@ -7252,6 +7276,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             self.plot_canvas.create_text(width - 130, legend_y, anchor="nw", text="Trigger reward", fill="#d97904")
             self.plot_canvas.create_text(width - 130, legend_y + 16, anchor="nw", text="Sound output", fill="#2ca02c")
             self.plot_canvas.create_text(width - 130, legend_y + 32, anchor="nw", text="Trial state", fill="#6f42c1")
+            self.plot_canvas.create_text(left_pad, top_pad + 12, anchor="nw", text="Trial trigger tick", fill="#475569")
             if self.is_dmts_task():
                 self.plot_canvas.create_text(width - 150, legend_y + 48, anchor="nw", text="Response window", fill="#d97904")
                 self.plot_canvas.create_text(width - 150, legend_y + 64, anchor="nw", text="Scheduled reward", fill="#d97904")
@@ -7260,6 +7285,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.draw_iti_shading(min_t, max_t, left_pad, top_pad, plot_width, x_axis_y)
         self.draw_dmts_window_markers(min_t, max_t, left_pad, top_pad, plot_width, x_axis_y)
         self.draw_trial_state_trace(min_t, max_t, overlay_min_v, overlay_max_v, left_pad, plot_width, plot_height, x_axis_y)
+        self.draw_trial_trigger_ticks(min_t, max_t, left_pad, plot_width, x_axis_y)
         self.draw_trigger_trace(min_t, max_t, overlay_min_v, overlay_max_v, left_pad, top_pad, plot_width, plot_height, x_axis_y)
         self.draw_sound_trace(min_t, max_t, overlay_min_v, overlay_max_v, left_pad, plot_width, plot_height, x_axis_y)
         if show_soundcopy:
@@ -7394,6 +7420,16 @@ class BehaviorAcquisitionApp(tk.Tk):
             font=("Segoe UI", 10, "bold"),
             tags=("plot_dynamic",),
         )
+
+    def draw_trial_trigger_ticks(self, min_t, max_t, left_pad, plot_width, x_axis_y):
+        for row in reversed(self.trial_rows):
+            trigger_s = float(row["trigger_time_s"])
+            if trigger_s < min_t:
+                break
+            if trigger_s <= max_t:
+                x = left_pad + (trigger_s - min_t) / (max_t - min_t) * plot_width
+                self.plot_canvas.create_line(x, x_axis_y, x, x_axis_y - 8,
+                                             fill="#475569", width=2, tags=("plot_dynamic",))
 
     def draw_trial_state_trace(self, min_t, max_t, min_v, max_v, left_pad, plot_width, plot_height, x_axis_y):
         if not self.trial_state_intervals:

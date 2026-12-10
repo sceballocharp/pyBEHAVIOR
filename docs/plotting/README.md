@@ -77,6 +77,8 @@ The static canvas elements are refreshed periodically and whenever plot geometry
 
 DMTS markers show the current response window and reward-period start, including shifts from logged audio onset or LED completion waits. A lick-mode match HIT can deliver a reward during the response window. The reward pulse trace shows output timing.
 
+Short gray ticks show trial triggers. The purple trial-state trace starts at the effective trial start, which follows the first logged sound onset on auditory trials. The green sound bar spans the logged playback onset and waveform duration.
+
 ## ITI Shading
 
 `draw_iti_shading()` uses:

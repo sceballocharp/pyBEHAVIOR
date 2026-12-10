@@ -23,7 +23,10 @@ class PassiveTests(unittest.TestCase):
             running=True, passive_reward_probability=0.5, trigger_output_on_crossing=Variable(True),
             get_reward_pulse_s=lambda: 0.04, passive_lick_recorded_through_s=None,
             passive_lick_onsets=[], full_trigger_pulses=[(2.6, 2.64)],
+            active_trial_start_s=None, active_response_end_s=None, active_high_start_s=None,
+            start_trial_state_interval=Mock(),
         )
+        app.align_trial_to_stimulus = BehaviorAcquisitionApp.align_trial_to_stimulus.__get__(app)
         for row, onset, delay in zip(rows, (1.5, 6), (0.5, 1.5)):
             app.get_active_trial_row = lambda row=row: row
             app.passive_reward_delay_s = delay
@@ -265,24 +268,29 @@ class PassiveTests(unittest.TestCase):
     def test_started_event_schedules_reward_from_actual_first_sound(self):
         row = {}
         app = SimpleNamespace(
-            running=True, active_trial_index=None, active_trial_end_s=None,
+            running=True, active_trial_index=None, active_trial_end_s=None, active_high_start_s=None,
             next_trial_allowed_time_s=2.0, passive_sound_range=(2, 4), passive_sound_gap_s=0.75,
             passive_sound_delay_s=0.25, passive_reward_delay_s=0.375, passive_reward_probability=1.0,
             trial_index=0, max_trials=None, parse_int=Mock(return_value=1),
             draw_trial_iti_s=Mock(return_value=3.0), create_trial=Mock(),
             start_active_trial=Mock(), make_trial_stimulus=Mock(), get_active_trial_row=lambda: row,
+            start_trial_state_interval=Mock(),
             set_trial_end_time=Mock(), end_trial_state_interval=Mock(), write_trial_log=Mock(),
             clear_active_trial=Mock(), plot_queue=queue.Queue(),
             queue_passive_sound=Mock(), send_output_pulse=Mock(return_value=None), record_sound_output=Mock(),
             trigger_output_on_crossing=Mock(get=lambda: True), simulation_mode=Mock(get=lambda: False),
             get_reward_pulse_s=lambda: 0.05, get_current_trigger_threshold=lambda: 1.0,
         )
-        def start_trial(_start, iti):
+        def start_trial(start, iti, *, start_state):
+            self.assertFalse(start_state)
             app.trial_index += 1
             app.active_trial_index = app.trial_index
+            app.active_trial_start_s = start
             app.active_trial_base_iti_s = iti
+            row["trigger_time_s"] = start
 
         app.start_active_trial.side_effect = start_trial
+        app.align_trial_to_stimulus = BehaviorAcquisitionApp.align_trial_to_stimulus.__get__(app)
         app.clear_active_trial.side_effect = lambda: setattr(app, "active_trial_index", None)
         app.finish_passive_trial = BehaviorAcquisitionApp.finish_passive_trial.__get__(app)
         app.start_passive_sound = BehaviorAcquisitionApp.start_passive_sound.__get__(app)
@@ -311,6 +319,7 @@ class PassiveTests(unittest.TestCase):
         sample(2.49)
         app.send_output_pulse.assert_not_called()
         audio_event("started", 2, 2.5)
+        app.start_trial_state_interval.assert_called_once_with(2.5)
         sample(2.874)
         app.send_output_pulse.assert_not_called()
         sample(2.875)
@@ -326,7 +335,8 @@ class PassiveTests(unittest.TestCase):
         sample(8.5)
         self.assertEqual(app.send_output_pulse.call_count, 1)
         self.assertEqual([call.args[0] for call in app.queue_passive_sound.call_args_list], [2, 3, 4])
-        self.assertEqual(row, {"ResultType": "Passive", "sound_onset_s": 2.5, "reward_target_s": 2.875})
+        self.assertEqual(row, {"ResultType": "Passive", "trigger_time_s": 2, "trial_start_s": 2.5,
+                               "sound_onset_s": 2.5, "reward_target_s": 2.875})
         app.set_trial_end_time.assert_called_once_with(row, 5.5)
         app.create_trial.assert_called_once()
         self.assertEqual(app.next_trial_allowed_time_s, 8.5)

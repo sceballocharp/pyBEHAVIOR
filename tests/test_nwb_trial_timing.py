@@ -58,6 +58,7 @@ class NWBTrialTimingTests(unittest.TestCase):
         )
         complete = {
             "trial": 7, "trigger_time_s": "0.000000", "crossing_duration_s": "1.123456",
+            "trial_start_s": 0.05, "sound_onset_s": 0.05,
             "trial_end_s": "1.173456", "punishment_sound_file": "noise.wav",
             "punishment_sound_gain": 0.25, "punishment_sound_repeats": 3,
             "punishment_sound_duration_s": 1.5, "punishment_sound_start_s": 2.7,
@@ -103,7 +104,8 @@ class NWBTrialTimingTests(unittest.TestCase):
                     np.testing.assert_array_equal(nwb.stimulus["SoundCopy"].data[:], signal * 2)
                     self.assertEqual(nwb.stimulus["SoundCopy"].rate, 1000.0)
                     if rows:
-                        self.assertEqual(trials.loc[7, "start_time"], 0.0)
+                        self.assertEqual(trials.loc[7, "start_time"], 0.05)
+                        self.assertEqual(trials.loc[7, "trigger_time_s"], 0.0)
                         self.assertEqual(trials.loc[7, "stop_time"], 1.173456)
                         self.assertEqual(trials.loc[7, "crossing_duration_s"], 1.123456)
                         self.assertEqual(trials.loc[7, "punishment_sound_end_s"], 4.2)

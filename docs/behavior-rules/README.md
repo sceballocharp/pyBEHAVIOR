@@ -4,24 +4,24 @@ This document describes trial start, scoring, and reward logic in `pyBEHAVIOR_v9
 
 ## Trial timing by task
 
-All times are in seconds relative to acquisition start. `T` is the logged `trigger_time_s`, `W` is `ResponseWindow_s`, and `R` is `RewardDelay_s`. A trial can stay active after its response window closes to deliver a scheduled reward.
+All times are in seconds relative to acquisition start. The trigger requests the stimulus. The effective start, `trial_start_s`, is the later of the trigger and the first logged sound onset. Silent, light-only, and synchronous playback without an onset timestamp use the trigger. Passive waits for its first audio start event. `T` is the logged `trigger_time_s`, `W` is `ResponseWindow_s`, and `R` is `RewardDelay_s`. A trial can stay active after its response window closes to deliver a scheduled reward.
 
 | Task | Trial start (`T`) | Response window | Normal trial end |
 | --- | --- | --- | --- |
 | Classic Go/No-Go · IRFork | Rising fork crossing after the ITI and any timeout, with at least 1 s continuously below threshold immediately before the crossing. | Opens at the later of `T` and logged `sound_onset_s`, or at `T` when no onset was logged. Closes `W` later. Only fork occupancy inside the window counts. | Window close, extended through a scheduled delayed GO reward when it ends later. |
-| Classic Go/No-Go · Lick | First eligible sample after the ITI and any timeout. A rising lick on that sample can count. | `T` to `T + W`. Count upward lick crossings. | Window close, extended through a scheduled delayed GO reward when it ends later. |
+| Classic Go/No-Go · Lick | First eligible sample after the ITI and any timeout. A rising lick on that sample can count. | Effective start through effective start + `W`. Count upward lick crossings. | Window close, extended through a scheduled delayed GO reward when it ends later. |
 | Lever | Rising press crossing after the ITI and a below-threshold reset. The trial is accepted after `LeverStartDebounce_s`, with the original crossing recorded as `T`. | Uses press duration and release timing. See [Lever timing](#lever-timing). | Confirmed release or the GO sound cutoff when applicable. |
 | DMTS · IRFork | Rising fork crossing after the ITI, any timeout, and a below-threshold reset. Optional **NoLick period** also gates trial start. | Opens after the scheduled test epoch. Auditory test onset and LED completion waits can move the window. See [DMTS timing](#dmts-timing). | Scheduled reward period end, or an earlier fork abort. |
 | DMTS · Lick | First eligible sample after the ITI and any timeout. With **NoLick period** enabled, both inputs must be quiet for an additional second. | Same timeline as IRFork. Only upward lick crossings during the window count. | Scheduled reward period end. A Match HIT can trigger reward during the window while the timeline continues. |
-| tAC | First eligible sample after the ITI and any timeout. The cue and response window start with the trial. | `T` to `T + W`. The first side to reach `TACMinlickcount` locks the choice. Left wins a same-sample tie. | Window close, extended through a scheduled delayed correct-choice reward when it ends later. |
+| tAC | First eligible sample after the ITI and any timeout. The trial trigger requests the cue. | Effective start through effective start + `W`. The first side to reach `TACMinlickcount` locks the choice. Left wins a same-sample tie. | Window close, extended through a scheduled delayed correct-choice reward when it ends later. |
 | tAC pretraining | The row is created when an opposite-side lick completes the pair. The most recent first-side crossing is recorded as `T`. | Event-based pairing with no fixed scoring window. Repeating the first side updates its timestamp. | The opposite-side crossing. The next pair can start immediately. |
 | Passive | First eligible sample after the ITI. The first sound is queued after `Sounddelay_s` when the audio worker is available. | Licks are monitored and plotted without a scoring window. An enabled reward is scheduled from the first logged sound onset plus `R`. | The later of the last clip's logged onset plus waveform duration and the reserved reward end. A measured reward pulse end can extend it. |
 
 ### Lever timing
 
-The hold duration is measured from the press crossing to the initial downward crossing. The release must remain below threshold for `LeverReleaseDebounce_s` and the normal release-based trial end is the sample that confirms it. Simple hold can score and reward at `T + LeverHoldTime_s` while the trial stays active. Release + bonus accepts a release from `LeverHoldTime_s - LeverReleaseWindow_s` onward. Window-only release accepts the inclusive interval from `LeverHoldTime_s` through `LeverHoldTime_s + LeverReleaseWindow_s`.
+The hold duration is measured from the effective start to the initial downward crossing. The press crossing is still the trigger and starts debounce. The release must remain below threshold for `LeverReleaseDebounce_s` and the normal release-based trial end is the sample that confirms it. Simple hold can score and reward at effective start + `LeverHoldTime_s` while the trial stays active. Release + bonus accepts a release from `LeverHoldTime_s - LeverReleaseWindow_s` onward. Window-only release accepts the inclusive interval from `LeverHoldTime_s` through `LeverHoldTime_s + LeverReleaseWindow_s`.
 
-With sound playback enabled, the GO cutoff is the acquisition sample time used to request the final `EndSeq` clip plus that clip's waveform duration. A release already in progress at cutoff can finish debouncing. An unavailable GO clip can close the trial early. Test/Probe trials use their own sequence and end on confirmed release.
+With sound playback enabled, the GO cutoff is the final clip's logged playback onset (or the request time if onset is unavailable) plus its waveform duration. A release already in progress at cutoff can finish debouncing. An unavailable GO clip can close the trial early. Test/Probe trials use their own sequence and end on confirmed release.
 
 ### DMTS timing
 
@@ -33,7 +33,7 @@ The reward period opens at `response close + R`. The scheduled trial end is that
 
 ### Timing in the saved data
 
-- `trigger_time_s` and `trial_end_s` are the logged trial boundaries. `sound_onset_s` and DMTS `test_sound_onset_s` are playback-start timestamps reported by software. Use the acquired SoundCopy or stimulus-loopback signal for hardware timing.
+- `trigger_time_s` records the event that initiated the trial. `trial_start_s` and `trial_end_s` are the trial-state boundaries. `sound_onset_s` and DMTS `test_sound_onset_s` are playback-start timestamps reported by software. Use the acquired SoundCopy or stimulus-loopback signal for hardware timing.
 - NWB stores the trial boundaries as `/intervals/trials/start_time` and `stop_time`. These boundaries can enclose a shorter response window.
 - For timed tasks, the next trial is eligible at `trial_end_s + drawn ITI + any outcome timeout`, subject to the task's trigger and quiet rules. Pending punishment audio can delay the next trial further.
 - The table describes normal completion. Stopping acquisition can finalize an active trial at the last available sample, bounded by its scheduled end. Playback or LED errors can also interrupt a trial.
@@ -95,7 +95,7 @@ For `TriggerTypeDropDown=Lick`:
 - Lick threshold crossings are counted during the active response window.
 - A lick that starts during ITI is not meant to be the required trial-start event.
 
-In v9 Classic Go/No-Go with IRFork, the recorded sound playback onset opens the response window. If playback is disabled or no onset is recorded, the window opens at the trial trigger. Lick mode opens the window at trial start. The window lasts `ResponseWindow_s`.
+In v9 Classic Go/No-Go with IRFork, the recorded sound playback onset opens the response window. If playback is disabled or no onset is recorded, the window opens at the trial trigger. Lick mode also opens at the effective start, using the same onset rule. The window lasts `ResponseWindow_s`.
 
 ### IRFork Scoring
 

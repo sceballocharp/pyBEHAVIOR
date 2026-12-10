@@ -80,7 +80,7 @@ TaskType=ClassicGoNoGo
 | `Sounddelay_s` | Sound delay s | Delay from trial start to sound onset. |
 | `SoundDuration_s` | Sound duration s | Duration of the sound stimulus. |
 | `TrialDuration_s` | Trial duration s | Saved compatibility value from the generator; computed as the longer of sound end or latest possible delayed reward end. Runtime scoring follows the [trial timing rules](docs/behavior-rules/README.md#trial-timing-by-task). |
-| `ResponseWindow_s` | Response window s | Classic Go/No-Go scoring duration. In Lick mode it starts at the trial trigger. In IRFork mode it starts at the later of trigger time and logged sound onset, or at the trigger when no onset was logged. |
+| `ResponseWindow_s` | Response window s | Classic Go/No-Go scoring duration. In either trigger mode it starts at the later of trigger time and logged sound onset, or at the trigger when no onset was logged. |
 | `RewardDelay_s` | Reward delay s | For classic GO HITs, delay from the moment the HIT criterion is reached to the reward pulse. For DMTS, it sets the delay from response-window end to the start of the reward period. Lick-mode Match HITs trigger a reward attempt immediately at criterion. |
 
 ### Outcome
@@ -118,7 +118,7 @@ Lickthreshold=<volts>
 Minlickcount=<count>
 ```
 
-A response is scored when the signal crosses above `Lickthreshold` at least `Minlickcount` times during the response window. In classic Go/No-Go, that response window starts at trial start, so the sound is shown inside the scoring window when the protocol preview is drawn. If `RewardDelay_s` is greater than zero, a GO HIT is scored immediately but the output reward pulse is sent at `HIT_time + RewardDelay_s`.
+A response is scored when the signal crosses above `Lickthreshold` at least `Minlickcount` times during the response window. In classic Go/No-Go, the response window starts at the effective trial start. The protocol preview shows nominal timing. If `RewardDelay_s` is greater than zero, a GO HIT is scored immediately but the output reward pulse is sent at `HIT_time + RewardDelay_s`.
 
 Classic Go/No-Go starts trials differently depending on the trigger source. With `TriggerTypeDropDown=IRFork`, the next rising crossing can start a trial after the ITI and any timeout, with at least one continuous second below threshold immediately before the crossing. With `TriggerTypeDropDown=Lick`, the next trial starts as soon as the ITI has elapsed; licks are then counted during the response window.
 

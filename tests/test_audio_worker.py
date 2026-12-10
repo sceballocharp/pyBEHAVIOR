@@ -141,6 +141,35 @@ class AudioWorkerTests(unittest.TestCase):
         self.assertIsNone(method(app, sound_id=1))
         app.get_sound_by_id.assert_not_called()
 
+    def test_first_playback_aligns_trial_state_without_moving_trigger(self):
+        names = {'play_loaded_sound', 'align_trial_to_stimulus', 'get_trial_state_values'}
+        methods = load_methods('pyBEHAVIOR_v9.py', names)
+        methods.update(np=np, nidaqmx=None, sd=Mock())
+        for task, response_end, hold_start in (
+            ('Go/No-Go', 4.0, 2.0), ('tAC', 4.0, None),
+            ('Lever', None, 2.0), ('DMTS', None, None),
+        ):
+            with self.subTest(task=task):
+                row = {'trigger_time_s': '2.000000', 'trial_start_s': 2.0}
+                app = SimpleNamespace(
+                    active_trial_start_s=2.0, active_trial_end_s=response_end,
+                    active_response_end_s=response_end, active_high_start_s=hold_start,
+                    trial_state_intervals=[[2.0, None]], get_active_trial_row=lambda: row,
+                    get_sound_by_id=lambda sound_id: np.ones(1920), get_sound_level_gain=lambda: 1.0,
+                    record_sound_output=Mock(), plot_queue=queue.Queue(), acq_start_perf=10.0,
+                )
+                for name in names:
+                    setattr(app, name, MethodType(methods[name], app))
+                with patch('time.perf_counter', side_effect=[12.25, 13.0]):
+                    app.play_loaded_sound(sound_id=1, from_worker=True)
+                    app.play_loaded_sound(sound_id=2, from_worker=True)
+                self.assertEqual(row['trigger_time_s'], '2.000000')
+                self.assertEqual(row['trial_start_s'], 2.25)
+                self.assertEqual(row['sound_onset_s'], 2.25)
+                self.assertEqual(app.active_response_end_s, 4.25 if response_end is not None else None)
+                self.assertEqual(app.active_high_start_s, 2.25 if hold_start is not None else None)
+                self.assertEqual(app.get_trial_state_values([2.0, 2.249, 2.25]), [0, 0, 1])
+
     def test_simulated_audio_never_imports_or_opens_hardware(self):
         started = Mock()
         with patch.dict('sys.modules', {'nidaqmx': None, 'sounddevice': None}):
