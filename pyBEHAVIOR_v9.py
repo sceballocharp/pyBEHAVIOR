@@ -5,7 +5,6 @@ import subprocess
 import sys
 import tempfile
 from importlib.util import find_spec
-from collections import deque
 from bisect import bisect_left
 from contextlib import contextmanager, nullcontext
 import queue
@@ -117,8 +116,6 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.time_buffer = []
         self.data_buffer = []
         self.camera_signal_buffer = []
-        self.stim_trigger_edges = deque()
-        self.stim_trigger_high = False
         self.tac_left_buffer = []
         self.tac_right_buffer = []
         self.soundcopy_buffer = []
@@ -487,10 +484,8 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.device = tk.StringVar(value=self.connections["device"])
         self.channels = tk.StringVar(value=",".join(self.connections["analog_inputs"]))
         self.plot_camera_signal = tk.BooleanVar(value=True)
-        self.plot_stim_trigger = tk.BooleanVar(value=False)
-        self.plot_passive_stim_trigger = tk.BooleanVar(value=True)
         self.plot_soundcopy = tk.BooleanVar(value=True)
-        self.plot_classic_soundcopy = tk.BooleanVar(value=False)
+        self.plot_behavior_soundcopy = tk.BooleanVar(value=False)
         self.rate_hz = tk.StringVar(value="1000")
         self.window_s = tk.StringVar(value="10")
         self.callback_s = tk.StringVar(value="0.1")
@@ -506,7 +501,6 @@ class BehaviorAcquisitionApp(tk.Tk):
         self._entry(acq, 0, "Rate Hz", self.rate_hz, width=8, row=1)
         self._entry(acq, 0, "Callback s", self.callback_s, width=8, row=2)
         self.plot_camera_signal_check = ttk.Checkbutton(acq, text=f"Plot Camera {self.connections['lever_camera_input']}", variable=self.plot_camera_signal)
-        self.plot_stim_trigger_check = ttk.Checkbutton(acq, text=f"Plot StimTrigger {self.connections['stim_trigger_input']}", variable=self.plot_stim_trigger)
         self.plot_soundcopy_check = ttk.Checkbutton(acq, text="Plot SoundCopy", variable=self.plot_soundcopy)
         axes = ttk.LabelFrame(acquisition_row, text="Plot axes")
         axes.grid(row=0, column=1, padx=(0, 6), sticky="nsew")
@@ -1095,18 +1089,9 @@ class BehaviorAcquisitionApp(tk.Tk):
         is_passive = self.is_passive_task()
         is_lick = self.is_lick_trigger()
         is_classic = not (is_lever or is_dmts or is_tac_family or is_passive)
-        if is_lever or is_classic or is_passive:
-            stim_input = self.connections["stim_trigger_input"]
-            self.plot_stim_trigger_check.configure(
-                text=f"Plot StimTrigger{' copy' if is_passive else ''} {stim_input}",
-                variable=self.plot_passive_stim_trigger if is_passive else self.plot_stim_trigger,
-            )
-            self.plot_stim_trigger_check.grid(row=5, column=0, columnspan=2, padx=6, pady=4, sticky="w")
-        else:
-            self.plot_stim_trigger_check.grid_remove()
-        if is_passive or is_classic:
+        if is_passive or is_classic or is_dmts:
             self.plot_soundcopy_check.configure(
-                variable=self.plot_soundcopy if is_passive else self.plot_classic_soundcopy,
+                variable=self.plot_soundcopy if is_passive else self.plot_behavior_soundcopy,
             )
             self.plot_soundcopy_check.grid(row=6, column=0, columnspan=2, padx=6, pady=4, sticky="w")
         else:
@@ -1342,9 +1327,6 @@ class BehaviorAcquisitionApp(tk.Tk):
             self.tac_left_channel.set(connections["left_lick_input"])
             self.tac_right_channel.set(connections["right_lick_input"])
             self.plot_camera_signal_check.configure(text=f"Plot Camera {connections['lever_camera_input']}")
-            self.plot_stim_trigger_check.configure(
-                text=f"Plot StimTrigger{' copy' if self.is_passive_task() else ''} {connections['stim_trigger_input']}"
-            )
             self.update_behavior_readouts()
             self.update_valve_mapping_readouts()
         if legacy_script:
@@ -2248,8 +2230,6 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.time_buffer.clear()
         self.data_buffer.clear()
         self.camera_signal_buffer.clear()
-        self.stim_trigger_edges.clear()
-        self.stim_trigger_high = False
         self.tac_left_buffer.clear()
         self.tac_right_buffer.clear()
         self.soundcopy_buffer.clear()
@@ -2397,13 +2377,6 @@ class BehaviorAcquisitionApp(tk.Tk):
         min_time = self.time_buffer[-1] - window
         stim_col = self.get_channel_index(self.connections["stim_trigger_input"])
         stim_values = [row[stim_col] for row in rows] if stim_col is not None and stim_col < len(rows[0]) else []
-        for sample_s, voltage in zip(times, stim_values):
-            high = voltage >= 2.5
-            if high != self.stim_trigger_high:
-                self.stim_trigger_edges.append((sample_s, high))
-                self.stim_trigger_high = high
-        while len(self.stim_trigger_edges) > 1 and self.stim_trigger_edges[1][0] <= min_time:
-            self.stim_trigger_edges.popleft()
         while self.time_buffer and self.time_buffer[0] < min_time:
             self.time_buffer.pop(0)
             self.data_buffer.pop(0)
@@ -2452,20 +2425,12 @@ class BehaviorAcquisitionApp(tk.Tk):
         else:
             plot_payload = (list(self.time_buffer), list(self.data_buffer))
         is_passive = self.is_passive_task()
-        stim_plot_enabled = self.plot_passive_stim_trigger if is_passive else self.plot_stim_trigger
-        show_stim = (stim_values and stim_plot_enabled.get()
-                     and not (self.is_dmts_task() or self.is_tac_family_task()))
-        is_classic = not (is_passive or self.is_lever_task() or self.is_dmts_task() or self.is_tac_family_task())
-        soundcopy_enabled = (is_passive and self.plot_soundcopy.get()
-                             or is_classic and self.plot_classic_soundcopy.get())
-        show_soundcopy = (soundcopy_enabled and soundcopy_col is not None
-                          and soundcopy_col == self.get_channel_index(self.connections["sound_copy_input"]))
-        if show_soundcopy:
-            plot_payload = (*plot_payload[:2], None, list(self.stim_trigger_edges) if show_stim else None,
-                            list(self.soundcopy_buffer))
-        elif show_stim:
+        soundcopy_toggle = self.plot_soundcopy if is_passive else self.plot_behavior_soundcopy
+        if (not (self.is_lever_task() or self.is_tac_family_task())
+                and soundcopy_toggle.get() and soundcopy_col is not None
+                and soundcopy_col == self.get_channel_index(self.connections["sound_copy_input"])):
             signal_traces = plot_payload[2] if len(plot_payload) == 3 else None
-            plot_payload = (*plot_payload[:2], signal_traces, list(self.stim_trigger_edges))
+            plot_payload = (*plot_payload[:2], signal_traces, list(self.soundcopy_buffer))
         self.plot_queue.put(("plot", plot_payload))
 
     def track_passive_lick_onsets(self, times, values):
@@ -7159,7 +7124,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             coords.extend((x, y))
         canvas.create_line(*coords, fill=color, width=3, smooth=True)
 
-    def draw_plot(self, times, values, signal_traces=None, stim_trigger_edges=None, soundcopy_values=None):
+    def draw_plot(self, times, values, signal_traces=None, soundcopy_values=None):
         width = max(10, self.plot_canvas.winfo_width())
         height = max(10, self.plot_canvas.winfo_height())
         if not times or not values:
@@ -7231,15 +7196,14 @@ class BehaviorAcquisitionApp(tk.Tk):
         left_pad = 42
         right_pad = 52
         top_pad = 12
-        show_stim = stim_trigger_edges is not None and height >= 80
         soundcopy_height = 66 if show_soundcopy else 0
-        bottom_pad = (56 if show_stim else 34) + soundcopy_height
+        bottom_pad = 34 + soundcopy_height
         plot_width = max(1, width - left_pad - right_pad)
         plot_height = max(1, height - top_pad - bottom_pad)
         x_axis_y = height - bottom_pad
         right_axis_x = left_pad + plot_width
         trace_signature = tuple((label, color) for label, _trace_values, color, _baseline in prepared_signal_traces[:3])
-        static_signature = (width, height, trace_signature, self.auto_scale.get(), show_stim, show_soundcopy)
+        static_signature = (width, height, trace_signature, self.auto_scale.get(), show_soundcopy)
         self.plot_fast_frame_count += 1
         full_redraw = (
             self.plot_static_signature != static_signature
@@ -7298,8 +7262,6 @@ class BehaviorAcquisitionApp(tk.Tk):
         if show_soundcopy:
             self.draw_soundcopy_strip(soundcopy_times, soundcopy_values, min_t, max_t,
                                       left_pad, plot_width, x_axis_y + 36)
-        if show_stim:
-            self.draw_stim_trigger_strip(stim_trigger_edges, min_t, max_t, left_pad, plot_width, height)
         for _label, trace_values, color, _baseline in prepared_signal_traces:
             points = []
             for t, v in zip(times, trace_values):
@@ -7341,28 +7303,6 @@ class BehaviorAcquisitionApp(tk.Tk):
         y_low = lane_bottom - (minima - low) * height_scale
         points = np.column_stack((x, y_high, x, np.maximum(y_high + 1, y_low))).ravel()
         self.plot_canvas.create_line(*points.tolist(), fill=color, tags=tags)
-
-    def draw_stim_trigger_strip(self, edges, min_t, max_t, left_pad, plot_width, height):
-        is_passive = self.is_passive_task()
-        color = "#7341a1" if is_passive else "#087E83"
-        low_y, high_y = height - 5, height - 16
-        y = low_y
-        points = [left_pad, y]
-        for sample_s, high in edges:
-            if sample_s > max_t:
-                break
-            next_y = high_y if high else low_y
-            if sample_s < min_t:
-                y = points[1] = next_y
-                continue
-            x = left_pad + (sample_s - min_t) / (max_t - min_t) * plot_width
-            points.extend((x, y, x, next_y))
-            y = next_y
-        points.extend((left_pad + plot_width, y))
-        self.plot_canvas.create_line(*points, fill=color, width=1, tags=("plot_dynamic",))
-        label = "StimTrigger copy" if is_passive else "StimTrigger"
-        self.plot_canvas.create_text(left_pad, height - 18, text=f"{label} {self.connections['stim_trigger_input']}", anchor="sw",
-                                     fill=color, font=("Segoe UI", 8), tags=("plot_dynamic",))
 
     def draw_dmts_window_markers(self, min_t, max_t, left_pad, top_pad, plot_width, x_axis_y):
         """Draw a few canvas shapes per visible trial, without sampled traces."""

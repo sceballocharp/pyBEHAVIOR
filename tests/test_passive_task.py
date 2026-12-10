@@ -76,30 +76,25 @@ class PassiveTests(unittest.TestCase):
         self.assertEqual(shaded, [(100, 100, 500, 130), (200, 130, 500, 160)])
         self.assertEqual(app.passive_lick_onsets, [1.1, 2.5, 4.1])
 
-    def test_passive_cell_jobs_and_loopback_strip_keep_distinct_markers(self):
+    def test_each_passive_cell_job_sends_a_stimulus_marker(self):
         for sound_ids in ((2,), (2, 3, 4)):
             with self.subTest(sound_ids=sound_ids):
                 worker = Mock()
                 app = SimpleNamespace(
-                    plot_canvas=Mock(), is_passive_task=lambda: True, _audio_requests={},
+                    _audio_requests={},
                     connections={"speaker_output": "ao0", "stim_trigger_output": "port0/line7",
                                  "stim_trigger_input": "ai4", "device": "Dev1"},
                     device=Variable("Dev1"), simulation_mode=Variable(False), acq_start_perf=0,
                     get_sound_by_id=lambda sound_id: np.ones(sound_id), get_sound_level_gain=lambda: 1,
                     digital_stim_trigger=Mock(), _ensure_audio_worker=lambda: worker,
                 )
-                edges = [(-0.2, True), (-0.1, False)]
-                for onset, sound_id in enumerate(sound_ids):
+                for sound_id in sound_ids:
                     BehaviorAcquisitionApp.queue_passive_sound(app, sound_id)
                     job = worker.submit.call_args.args[0]
                     self.assertEqual(app._audio_requests[job.token]["passive_sound_id"], sound_id)
                     job.marker()
-                    edges.extend(((onset + 0.1, True), (onset + 0.2, False)))
                 self.assertEqual(app.digital_stim_trigger.call_count, len(sound_ids))
-                BehaviorAcquisitionApp.draw_stim_trigger_strip(app, edges, 0, 4, 20, 400, 180)
-                points = np.array(app.plot_canvas.create_line.call_args.args).reshape(-1, 2)
-                self.assertEqual(np.count_nonzero(np.diff(points[:, 1]) < 0), len(sound_ids))
-                self.assertIn("StimTrigger copy ai4", app.plot_canvas.create_text.call_args.kwargs["text"])
+                app.digital_stim_trigger.assert_called_with("Dev1", "port0/line7")
 
     def test_soundcopy_plot_keeps_both_peaks_in_one_screen_column(self):
         canvas = Mock()

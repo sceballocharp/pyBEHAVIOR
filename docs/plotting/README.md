@@ -79,7 +79,7 @@ DMTS markers show the current response window and reward-period start, including
 
 Short gray ticks show trial triggers. The purple trial-state trace starts at the effective trial start, which follows the first logged sound onset on auditory trials. The green sound bar spans the logged playback onset and waveform duration.
 
-In Classic Go/No-Go (IRFork or Lick) and Passive, enable **Acquisition → Plot SoundCopy** to display the acquired audio monitor waveform in a strip below the live plot. The strip uses the configured SoundCopy input (typically `ai5`) when that channel is acquired. Turning the strip on or off only changes the display.
+In Classic Go/No-Go, DMTS, and Passive, enable **Acquisition → Plot SoundCopy** to display the acquired audio monitor waveform below the live plot. The strip uses the configured SoundCopy input (typically `ai5`) when that channel is acquired. Turning the strip on or off only changes the display.
 
 ## ITI Shading
 
