@@ -490,6 +490,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.plot_stim_trigger = tk.BooleanVar(value=False)
         self.plot_passive_stim_trigger = tk.BooleanVar(value=True)
         self.plot_soundcopy = tk.BooleanVar(value=True)
+        self.plot_classic_soundcopy = tk.BooleanVar(value=False)
         self.rate_hz = tk.StringVar(value="1000")
         self.window_s = tk.StringVar(value="10")
         self.callback_s = tk.StringVar(value="0.1")
@@ -1103,7 +1104,10 @@ class BehaviorAcquisitionApp(tk.Tk):
             self.plot_stim_trigger_check.grid(row=5, column=0, columnspan=2, padx=6, pady=4, sticky="w")
         else:
             self.plot_stim_trigger_check.grid_remove()
-        if is_passive:
+        if is_passive or is_classic:
+            self.plot_soundcopy_check.configure(
+                variable=self.plot_soundcopy if is_passive else self.plot_classic_soundcopy,
+            )
             self.plot_soundcopy_check.grid(row=6, column=0, columnspan=2, padx=6, pady=4, sticky="w")
         else:
             self.plot_soundcopy_check.grid_remove()
@@ -2451,7 +2455,10 @@ class BehaviorAcquisitionApp(tk.Tk):
         stim_plot_enabled = self.plot_passive_stim_trigger if is_passive else self.plot_stim_trigger
         show_stim = (stim_values and stim_plot_enabled.get()
                      and not (self.is_dmts_task() or self.is_tac_family_task()))
-        show_soundcopy = (is_passive and self.plot_soundcopy.get() and soundcopy_col is not None
+        is_classic = not (is_passive or self.is_lever_task() or self.is_dmts_task() or self.is_tac_family_task())
+        soundcopy_enabled = (is_passive and self.plot_soundcopy.get()
+                             or is_classic and self.plot_classic_soundcopy.get())
+        show_soundcopy = (soundcopy_enabled and soundcopy_col is not None
                           and soundcopy_col == self.get_channel_index(self.connections["sound_copy_input"]))
         if show_soundcopy:
             plot_payload = (*plot_payload[:2], None, list(self.stim_trigger_edges) if show_stim else None,
