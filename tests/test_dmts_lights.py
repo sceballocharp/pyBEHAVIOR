@@ -270,7 +270,7 @@ class BehaviorTests(unittest.TestCase):
 
     def attach(self, app):
         names = {'prepare_next_dmts_light_trial', 'trigger_dmts_light_phase', 'fail_dmts_light_trial',
-                 'extend_dmts_light_timeline'}
+                 'extend_dmts_light_timeline', 'shift_dmts_timeline'}
         methods = load_methods('pyBEHAVIOR_v9.py', names)
         methods['prepare_next_dmts_light_trial'].__globals__['random'] = random
         for name, method in methods.items():

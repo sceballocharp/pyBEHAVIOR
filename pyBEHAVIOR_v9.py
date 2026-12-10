@@ -3004,6 +3004,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             "timestamp": timestamp,
             "trigger_time_s": f"{trigger_time_s:.6f}",
             "sound_onset_s": None,
+            "test_sound_onset_s": None,
             "reward_target_s": None,
             "trial_end_s": "",
             "trigger_sample": trigger_sample,
@@ -3605,6 +3606,13 @@ class BehaviorAcquisitionApp(tk.Tk):
     def extend_dmts_light_timeline(self, extension_s, shift_test=False):
         if extension_s <= 0:
             return
+        self.shift_dmts_timeline(extension_s, shift_test=shift_test)
+        row = self.get_active_trial_row()
+        if row is not None:
+            row['dmts_light_timing_extension_s'] = row.get('dmts_light_timing_extension_s', 0) + extension_s
+        self.plot_queue.put(('log', f'DMTS LED completion wait: {extension_s * 1000:.0f} ms; response window moved later.'))
+
+    def shift_dmts_timeline(self, offset_s, shift_test=False):
         names = ['active_dmts_response_start_s', 'active_dmts_response_end_s',
                  'active_dmts_reward_start_s', 'active_trial_end_s']
         if shift_test:
@@ -3612,13 +3620,9 @@ class BehaviorAcquisitionApp(tk.Tk):
         for name in names:
             value = getattr(self, name, None)
             if value is not None:
-                setattr(self, name, value + extension_s)
+                setattr(self, name, value + offset_s)
         if getattr(self, 'dmts_plot_windows', None):
-            self.dmts_plot_windows[-1] = tuple(value + extension_s for value in self.dmts_plot_windows[-1])
-        row = self.get_active_trial_row()
-        if row is not None:
-            row['dmts_light_timing_extension_s'] = row.get('dmts_light_timing_extension_s', 0) + extension_s
-        self.plot_queue.put(('log', f'DMTS LED completion wait: {extension_s * 1000:.0f} ms; response window moved later.'))
+            self.dmts_plot_windows[-1] = tuple(value + offset_s for value in self.dmts_plot_windows[-1])
 
     def is_tac_task(self):
         value = self.task_type.get().strip().lower()
@@ -4013,7 +4017,12 @@ class BehaviorAcquisitionApp(tk.Tk):
                         from_worker=True,
                         start_s=self.active_dmts_test_sound_time_s,
                         stim_trigger=True,
+                        onset_field="test_sound_onset_s",
                     )
+                    row = self.get_active_trial_row()
+                    test_onset_s = row.get("test_sound_onset_s") if row is not None else None
+                    if test_onset_s is not None:
+                        self.shift_dmts_timeline(test_onset_s - self.active_dmts_test_sound_time_s)
                 self.active_dmts_test_sound_played = True
 
         response_start_s = self.active_dmts_response_start_s
@@ -5317,7 +5326,8 @@ class BehaviorAcquisitionApp(tk.Tk):
     def get_sound_level_gain(self):
         return self.parse_float(self.sound_level, 1.0)
 
-    def play_loaded_sound(self, use_sequence=False, from_worker=False, sound_id=None, start_s=None, level_multiplier=1.0, repeats=1, stim_trigger=False):
+    def play_loaded_sound(self, use_sequence=False, from_worker=False, sound_id=None, start_s=None,
+                          level_multiplier=1.0, repeats=1, stim_trigger=False, onset_field="sound_onset_s"):
         """Log playback at backend start; retain start_s for callers with scheduled times."""
         audio = self.__dict__.get("_audio_worker")
         if audio is not None and audio.busy:
@@ -5370,8 +5380,8 @@ class BehaviorAcquisitionApp(tk.Tk):
             self.record_sound_output(signal, fs, sound_id, start_s=onset_s)
             if from_worker and onset_s is not None:
                 row = self.get_active_trial_row()
-                if row is not None and row.get("sound_onset_s") is None:
-                    row["sound_onset_s"] = onset_s
+                if row is not None and row.get(onset_field) is None:
+                    row[onset_field] = onset_s
         if from_worker:
             self.plot_queue.put(("log", msg))
         else:
@@ -5960,6 +5970,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         for column, description in {
             "trigger_time_s": "Trial trigger time relative to acquisition start, in seconds.",
             "sound_onset_s": "Recorded sound playback onset relative to acquisition start, in seconds.",
+            "test_sound_onset_s": "Recorded DMTS test sound playback onset relative to acquisition start, in seconds.",
             "crossing_duration_s": "Measured crossing duration in seconds.",
             "trial_end_s": "Task-state trial end relative to acquisition start, in seconds.",
             "punishment_sound_start_s": "Punishment sound onset relative to acquisition start, in seconds.",

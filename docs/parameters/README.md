@@ -6,7 +6,7 @@ This document describes how parameters are represented, imported, saved, and mir
 
 Parameters can come from:
 
-- GUI defaults in `_build_ui()` in `pyBEHAVIOR_v8.py`.
+- GUI defaults in `_build_ui()` in `pyBEHAVIOR_v9.py`.
 - Imported `.dat` files through `import_parameters_file()`.
 - Generated protocol files from `protocol_generator.py`.
 - Live GUI edits made before or during acquisition.

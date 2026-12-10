@@ -12,6 +12,7 @@ NAMES = {
     "finish_active_dmts_miss", "play_dmts_punishment_noise",
     "get_reward_output_side", "apply_trial_timeout",
     "is_active_dmts_blank",
+    "shift_dmts_timeline",
 }
 METHODS = load_methods("pyBEHAVIOR_v9.py", NAMES)
 

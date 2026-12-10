@@ -13,6 +13,8 @@ The current v9 runtime supports these tasks:
 - tAC pretraining
 - Passive
 
+See the [v9 trial timing reference](docs/behavior-rules/README.md#trial-timing-by-task) for when each task starts, scores responses, and ends.
+
 ## What It Does
 
 - Runs live analog acquisition from a National Instruments device or simulation mode.

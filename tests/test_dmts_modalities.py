@@ -133,7 +133,9 @@ class ModalityTests(unittest.TestCase):
                 app._dmts_trial_modality = modality
                 ids = (0, 0) if modality == 'blank' else (7, 7)
                 if modality == 'sound':
-                    app.play_loaded_sound.side_effect = lambda **kwargs: row.setdefault("sound_onset_s", 0.15)
+                    def record_onset(onset_field="sound_onset_s", **kwargs):
+                        row[onset_field] = 0.15 if onset_field == "sound_onset_s" else 1.65
+                    app.play_loaded_sound.side_effect = record_onset
                 app.start_active_dmts_trial(0, 2, *ids)
                 app.update_active_dmts_trial(1.2, False, False, False)
                 if modality == 'sound':
@@ -146,6 +148,15 @@ class ModalityTests(unittest.TestCase):
                     self.assertAlmostEqual(app.dmts_plot_windows[-1][2], 2.65)
                     app.update_active_dmts_trial(1.36, False, False, False)
                     self.assertEqual(app.play_loaded_sound.call_count, 2)
+                    self.assertAlmostEqual(app.active_dmts_response_start_s, 1.85)
+                    self.assertAlmostEqual(app.active_dmts_response_end_s, 2.85)
+                    self.assertAlmostEqual(app.active_dmts_reward_start_s, 2.95)
+                    self.assertAlmostEqual(app.active_trial_end_s, 2.99)
+                    self.assertAlmostEqual(app.dmts_plot_windows[-1][2], 2.95)
+                    app.update_active_dmts_trial(1.75, False, False, False, ["left", "left"])
+                    self.assertEqual(app.active_left_lick_count, 0)
+                    app.update_active_dmts_trial(1.86, False, False, False, ["left", "left"])
+                    self.assertEqual(app.active_left_lick_count, 2)
                     app.trigger_dmts_light_phase.assert_not_called()
                 elif modality == 'light':
                     app.play_loaded_sound.assert_not_called()

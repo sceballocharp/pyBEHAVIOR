@@ -1,6 +1,6 @@
 # Acquisition
 
-This document describes the live acquisition path in `pyBEHAVIOR_v8.py`.
+This document describes the live acquisition path in `pyBEHAVIOR_v9.py`.
 
 ## Responsibilities
 

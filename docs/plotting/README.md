@@ -1,6 +1,6 @@
 # Plotting
 
-This document describes live plotting and result visualization in `pyBEHAVIOR_v8.py`.
+This document describes live plotting and result visualization in `pyBEHAVIOR_v9.py`.
 
 ## Responsibilities
 
@@ -75,7 +75,7 @@ Overlay traces are rendered into the second y-axis range. This keeps digital-sty
 
 The static canvas elements are refreshed periodically and whenever plot geometry or trace labels change. This reduces canvas work during live acquisition while keeping the moving traces responsive.
 
-DMTS markers show the scheduled response window and the start of the reward period. A lick-mode match HIT can deliver a reward during the response window. The reward pulse trace shows output timing.
+DMTS markers show the current response window and reward-period start, including shifts from logged audio onset or LED completion waits. A lick-mode match HIT can deliver a reward during the response window. The reward pulse trace shows output timing.
 
 ## ITI Shading
 

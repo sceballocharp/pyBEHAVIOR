@@ -1,6 +1,6 @@
 # GUI
 
-This document describes how the main `pyBEHAVIOR_v8.py` Tkinter GUI is built and how to change the visual structure without changing acquisition, task rules, or saved-data behavior.
+This document describes how the main `pyBEHAVIOR_v9.py` Tkinter GUI is built and how to change the visual structure without changing acquisition, task rules, or saved-data behavior.
 
 ## Core Principle
 
@@ -59,7 +59,7 @@ The root frame is split into two main columns. `build_scrollable_settings()` pla
 
 `_build_braincodec_tab(parent)` creates the Braincodec tab. It imports and embeds `BraincodecTkPanel` from `braincodec.tk_panel`.
 
-The embedded panel receives three callbacks from `pyBEHAVIOR_v8.py`:
+The embedded panel receives three callbacks from `pyBEHAVIOR_v9.py`:
 
 - `session_metadata_provider=self.get_braincodec_session_metadata`
 - `on_trials_generated=self.use_braincodec_trials`
@@ -291,10 +291,10 @@ Before finishing a GUI restructuring change:
 5. Run:
 
 ```powershell
-.venv\Scripts\python.exe -m py_compile pyBEHAVIOR_v8.py
+.venv\Scripts\python.exe -m py_compile pyBEHAVIOR_v9.py
 ```
 
-6. If possible on the rig computer, open the GUI and switch between or import protocols for all five task types to check layout.
+6. If possible on the rig computer, open the GUI and switch between or import protocols for each task type to check layout.
 
 ## Common Pitfalls
 
@@ -314,7 +314,7 @@ Editable main-window fields keep separate draft and runtime values. Invalid/inco
 
 ## Investigating Go/No-Go SmartTask exits
 
-Use `run_pyBEHAVIOR_v8_diagnostics.bat` to launch the normal GUI with per-computer, per-run logs in `diagnostics/`. The launcher keeps its console open after exit. Logs contain GUI messages, SmartTask phase transitions, Python callback/thread exceptions, full acquisition tracebacks, and native fault traces when supported by Python faulthandler. They include a NORMAL GUI EXIT marker for an ordinary return from the event loop; operating-system kills may provide no native traceback. Diagnostic files are local and ignored by Git. Run `python diagnose_pyBEHAVIOR_v8.py --check` to test the logger without starting the GUI or hardware.
+The v8 diagnostics launcher and helper are archived in `OldVersions/`. Run v9 from a PowerShell console to retain startup messages and Python tracebacks.
 
 Compare Simulation sessions with SmartTask off/on, then repeat with Session Overview closed/open. Keep protocol, seed and task settings the same, and exercise entry to NoGo emphasis, return to Balanced protected, and re-entry after its 25 trials. Simulation cannot validate NI drivers or physical output timing. If the GUI vanishes, preserve the latest log from the computer where it happened.
 

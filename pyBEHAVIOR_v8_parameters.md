@@ -10,7 +10,7 @@ This document describes the `parameters.dat` fields used by the current protocol
 - `tAC`
 - `tACPretraining`
 
-`pyBEHAVIOR_v8.py` currently imports and runs Classic Go/No-Go, Lever, DMTS, tAC, and tAC pretraining. DMTS can generate match and non-match trial types, with random sample/test sounds from a sound ID list such as `1:16`. tAC is a two-alternative choice task with one sound followed by left/right lick choice. tAC pretraining is a shaping mode with no sound and no ITI, where left-then-right triggers a left reward and right-then-left triggers a right reward.
+`pyBEHAVIOR_v9.py` currently imports and runs Classic Go/No-Go, Lever, DMTS, tAC, and tAC pretraining. DMTS can generate match and non-match trial types, with random sample/test sounds from a sound ID list such as `1:16`. tAC is a two-alternative choice task with one sound followed by left/right lick choice. tAC pretraining is a shaping mode with no sound and no ITI, where left-then-right triggers a left reward and right-then-left triggers a right reward.
 
 ## Braincodec v8 Trial Stimuli
 
@@ -79,8 +79,8 @@ TaskType=ClassicGoNoGo
 | `ITIrandMax_s` | rand max | Maximum random ITI addition. |
 | `Sounddelay_s` | Sound delay s | Delay from trial start to sound onset. |
 | `SoundDuration_s` | Sound duration s | Duration of the sound stimulus. |
-| `TrialDuration_s` | Trial duration s | Saved compatibility value from the generator; computed as the longer of sound end or latest possible delayed reward end. Classic runtime scoring uses `ResponseWindow_s` from trial start. |
-| `ResponseWindow_s` | Response window s | Classic Go/No-Go scoring window. It starts at trial start, not after the sound. |
+| `TrialDuration_s` | Trial duration s | Saved compatibility value from the generator; computed as the longer of sound end or latest possible delayed reward end. Runtime scoring follows the [trial timing rules](docs/behavior-rules/README.md#trial-timing-by-task). |
+| `ResponseWindow_s` | Response window s | Classic Go/No-Go scoring duration. In Lick mode it starts at the trial trigger. In IRFork mode it starts at the later of trigger time and logged sound onset, or at the trigger when no onset was logged. |
 | `RewardDelay_s` | Reward delay s | For classic GO HITs, delay from the moment the HIT criterion is reached to the reward pulse. For DMTS, it sets the delay from response-window end to the start of the reward period. Lick-mode Match HITs trigger a reward attempt immediately at criterion. |
 
 ### Outcome
@@ -120,7 +120,7 @@ Minlickcount=<count>
 
 A response is scored when the signal crosses above `Lickthreshold` at least `Minlickcount` times during the response window. In classic Go/No-Go, that response window starts at trial start, so the sound is shown inside the scoring window when the protocol preview is drawn. If `RewardDelay_s` is greater than zero, a GO HIT is scored immediately but the output reward pulse is sent at `HIT_time + RewardDelay_s`.
 
-Classic Go/No-Go starts trials differently depending on the trigger source. With `TriggerTypeDropDown=IRFork`, after the trial ends and the ITI has elapsed, the trigger signal must be observed below the active threshold before the next upward crossing can start a new trial. With `TriggerTypeDropDown=Lick`, the next trial starts as soon as the ITI has elapsed; licks are then counted during the response window.
+Classic Go/No-Go starts trials differently depending on the trigger source. With `TriggerTypeDropDown=IRFork`, the next rising crossing can start a trial after the ITI and any timeout, with at least one continuous second below threshold immediately before the crossing. With `TriggerTypeDropDown=Lick`, the next trial starts as soon as the ITI has elapsed; licks are then counted during the response window.
 
 ## Lever
 
@@ -197,7 +197,7 @@ With **NoLick period** off (the default), DMTS in Lick mode starts trials automa
 | `ITIrandMax_s` | ITI max | Maximum random ITI addition. |
 | `SoundDuration_s` | Sound duration s | Duration of each sound stimulus. |
 | `Delay_s` | Delay s | Delay between the end of sample sound and start of test sound. |
-| `ResponseWindow_s` | Response window s | Window after the test sound during which behavior is scored. |
+| `ResponseWindow_s` | Response window s | DMTS scoring duration. In audio trials, it starts at logged test onset plus `SoundDuration_s`, with scheduled test time as the fallback. See [DMTS timing](docs/behavior-rules/README.md#dmts-timing) for the light timeline and reward period. |
 | `RewardDelay_s` | Reward delay s | Delay from response-window end to the start of the reward period, when lick-mode NonMatch CR, IRFork HIT, and eligible Pavlov rewards are attempted. Lick-mode Match HIT reward attempts occur immediately at criterion while the response window continues. |
 | `DMTSForkGrace_s` | Fork grace s | IRFork-only grace/debounce duration. The fork signal must remain below threshold for this long before the trial stops as a MISS. |
 
@@ -286,7 +286,7 @@ Each completed alternating sequence is logged as a `tAC-pretraining` HIT event i
 
 ## Import Compatibility
 
-`pyBEHAVIOR_v8.py` still accepts several legacy aliases:
+`pyBEHAVIOR_v9.py` still accepts several legacy aliases:
 
 | Legacy key | Current meaning |
 | --- | --- |
@@ -321,7 +321,7 @@ Engagement means at least one left or right lick during any reminder response wi
 
 `TrialLog.csv` marks these trials with `dmts_reminder=1` (ordinary trials use 0). Outcomes retain their normal HIT/MISS/FA scoring. Recovery and automatic-stop decisions are also written to the session log.
 
-| Protocol | Generated by `protocol_generator.py` | Imported by `pyBEHAVIOR_v8.py` | Runtime behavior in `pyBEHAVIOR_v8.py` |
+| Protocol | Generated by `protocol_generator.py` | Imported by `pyBEHAVIOR_v9.py` | Runtime behavior in `pyBEHAVIOR_v9.py` |
 | --- | --- | --- | --- |
 | Classic Go/No-Go | Yes | Yes | Implemented. |
 | Lever | Yes | Yes | Implemented. |
