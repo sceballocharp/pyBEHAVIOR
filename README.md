@@ -2,6 +2,8 @@
 
 V9 development continues on `main`. Launch it with `run_pyBEHAVIOR_v9.bat`. Earlier runtime versions are kept in [OldVersions](OldVersions/).
 
+Launch the v9.1 layout test with `run_pyBEHAVIOR_v9_1.bat`. The settings pane keeps task parameters visible and disables controls that are unavailable for the selected task or mode.
+
 `pyBEHAVIOR_v9.py` is a Python/Tkinter acquisition interface for closed-loop behavioral experiments. It runs NI-DAQ acquisition, sound playback, reward outputs, live plotting, trial logging, protocol import, and NWB export from one GUI.
 
 The current v9 runtime supports these tasks:

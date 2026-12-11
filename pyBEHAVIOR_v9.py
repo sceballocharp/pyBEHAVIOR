@@ -19,7 +19,7 @@ import csv
 import json
 import math
 import statistics
-from gui_validation import EntryValidation
+from gui_validation import EntryValidation, numbers, validate_setting
 import socket
 from session_history import SessionHistory
 from rig_connections import load_rig_connections
@@ -93,11 +93,13 @@ else:
 
 
 class BehaviorAcquisitionApp(tk.Tk):
+    app_name = "pyBEHAVIOR_v9"
+
     def __init__(self):
         self.connections = load_rig_connections(RIG_CONNECTIONS_PATH)
         self.active_ni_config_path = RIG_CONNECTIONS_PATH
         super().__init__()
-        self.title("pyBEHAVIOR_v9")
+        self.title(self.app_name)
         self.fit_initial_window()
 
         self._audio_worker = None
@@ -235,7 +237,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.bind("<Configure>", self.on_window_resize, add="+")
         self.generate_sequence(log=False)
         self.after(50, self._drain_plot_queue)
-        self.log("pyBEHAVIOR_v9 ready.")
+        self.log(f"{self.app_name} ready.")
         if nidaqmx is None:
             self.log("nidaqmx not available: hardware acquisition/output will use simulation or be disabled.")
         if loadmat is None:
@@ -311,17 +313,21 @@ class BehaviorAcquisitionApp(tk.Tk):
         camera_group = ttk.LabelFrame(parameter_column, text="Camera")
         camera_group.grid(row=0, column=0, sticky="ew", pady=(0, 6))
         camera_group.columnconfigure(0, weight=1)
-        self.camera_ready_btn = ttk.Button(
-            camera_group, text="Camera Ready", command=self.run_camera_ready_script
+        self.camera_preview_btn = ttk.Button(
+            camera_group, text="Preview Camera", command=lambda: self.run_camera_script("preview")
         )
-        self.camera_ready_btn.grid(row=0, column=0, sticky="ew", padx=6, pady=4)
+        self.camera_preview_btn.grid(row=0, column=0, sticky="ew", padx=6, pady=4)
+        self.camera_arm_btn = ttk.Button(
+            camera_group, text="Arm Camera", command=lambda: self.run_camera_script("arm")
+        )
+        self.camera_arm_btn.grid(row=1, column=0, sticky="ew", padx=6, pady=4)
         self.camera_image_label = ttk.Label(camera_group)
-        self.camera_image_label.grid(row=1, column=0, padx=6, pady=2)
+        self.camera_image_label.grid(row=2, column=0, padx=6, pady=2)
         ttk.Checkbutton(camera_group, text="Camera ON", variable=self.camera_on).grid(
-            row=2, column=0, sticky="w", padx=6
+            row=3, column=0, sticky="w", padx=6
         )
         ttk.Button(camera_group, text="Disarm Camera", command=self.disarm_camera).grid(
-            row=3, column=0, sticky="ew", padx=6, pady=4
+            row=4, column=0, sticky="ew", padx=6, pady=4
         )
 
         run_setup = ttk.LabelFrame(root, text="Control And Files")
@@ -442,6 +448,8 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.sequence_length = tk.StringVar(value="300")
         self.sequence_values = tk.StringVar(value="1 10")
         self.sequence_weights = tk.StringVar(value="0.5 0.5")
+        self.classic_test_probability = tk.StringVar(value="0")
+        self.classic_probe_sound_ids = tk.StringVar(value="")
         self.sequence_index_var = tk.StringVar(value="0")
         self.sequence_next_var = tk.StringVar(value="1")
         self.last_trial_sound_var = tk.StringVar(value="")
@@ -460,6 +468,9 @@ class BehaviorAcquisitionApp(tk.Tk):
         self._entry(seq, 0, "Length", self.sequence_length, width=6)
         self.sequence_values_widgets = self._entry(seq, 2, "Values", self.sequence_values, width=10)
         self.sequence_weights_widgets = self._entry(seq, 0, "Weights", self.sequence_weights, width=10, row=1)
+        self.classic_test_probability_widgets = self._entry(
+            seq, 2, "NO-GO Probe Prob.", self.classic_test_probability, width=6,
+        )
         self._entry(seq, 2, "Seed", self.random_seed, width=6, row=1)
         self._entry(seq, 2, "Max trials", self.max_trials, width=6, row=2)
         self._entry(seq, 0, "Index", self.sequence_index_var, width=6, row=4, state="readonly")
@@ -472,8 +483,11 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.dmts_nonmatch_only_sounds_check = ttk.Checkbutton(sequence_options, text="NonMatch Only Sounds", variable=self.dmts_nonmatch_only_sounds)
         self.dmts_nonmatch_only_sounds_check.grid(row=0, column=2, sticky="w", padx=(8, 0))
 
-        ttk.Checkbutton(sequence_options, text="SmartTask", variable=self.smart_task,
-                        command=self.update_smart_task).grid(row=0, column=0, sticky="w")
+        self.smart_task_check = ttk.Checkbutton(
+            sequence_options, text="SmartTask", variable=self.smart_task,
+            command=self.update_smart_task,
+        )
+        self.smart_task_check.grid(row=0, column=0, sticky="w")
         self.smart_nogo_emphasis_widgets = self._entry(seq, 0, "NoGo emphasis trials", self.smart_nogo_emphasis_trials, width=6, row=7)
         ttk.Button(seq, text="ReGenerate Sequence", command=self.generate_sequence).grid(row=9, column=0, columnspan=4, sticky="ew", padx=6, pady=6)
 
@@ -620,6 +634,9 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.dmts_fork_grace_widgets = self._entry(trial, 0, "Fork grace s", self.dmts_fork_grace_s, width=6, row=11)
         self.dmts_sound_ids_widgets = self._entry(trial, 0, "Sound IDs", self.dmts_sound_ids, width=16, row=16)
         self.dmts_sound_ids_widgets[1].grid_configure(columnspan=3, sticky="ew")
+        self.classic_probe_sound_ids_widgets = self._entry(
+            trial, 0, "Probe Trials IDs", self.classic_probe_sound_ids, width=16, row=16,
+        )
         self.tac_left_channel_widgets = self._entry(trial, 0, "Left chan", self.tac_left_channel, width=6, row=12)
         self.tac_right_channel_widgets = self._entry(trial, 2, "Right chan", self.tac_right_channel, width=6, row=12)
         self.tac_left_threshold_widgets = self._entry(trial, 0, "Left thresh", self.tac_left_threshold, width=6, row=13)
@@ -706,18 +723,20 @@ class BehaviorAcquisitionApp(tk.Tk):
             self.bind(event, scroll_settings, add="+")
         return settings
 
-    def run_camera_ready_script(self):
+    def run_camera_script(self, mode):
         if self.running or self.camera_stop_deadline is not None:
             self.log("Stop live acquisition before preparing the camera.")
             return
         if self.camera_process is not None and self.camera_process.poll() is None:
             self.log("The camera process is already running.")
             return
-        try:
-            from PIL import Image, ImageTk
-        except ImportError:
-            self.log("Camera preview requires Pillow in the pyBEHAVIOR Python environment.")
-            return
+        preview_only = mode == "preview"
+        if preview_only:
+            try:
+                from PIL import Image, ImageTk
+            except ImportError:
+                self.log("Camera preview requires Pillow in the pyBEHAVIOR Python environment.")
+                return
 
         packages = {"cv2": "opencv-python", "serial": "pyserial", "vmbpy": "VmbPy"}
         missing = [package for module, package in packages.items() if find_spec(module) is None]
@@ -756,7 +775,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             log_path = os.path.join(output_dir, "camera.log")
             with open(log_path, "w", encoding="utf-8") as camera_log:
                 self.camera_process = subprocess.Popen(
-                    [sys.executable, "-u", script_path, output_dir, self.camera_settings_path],
+                    [sys.executable, "-u", script_path, output_dir, self.camera_settings_path, mode],
                     cwd=APP_DIR,
                     stdout=camera_log,
                     stderr=subprocess.STDOUT,
@@ -771,16 +790,18 @@ class BehaviorAcquisitionApp(tk.Tk):
         preview_path = os.path.join(output_dir, "preview.png")
         ready_path = os.path.join(output_dir, "camera.ready")
         deadline = time.monotonic() + 12.0
-        self.camera_preview_photo = None
-        self.camera_ready_btn.configure(state="disabled", text="Initializing camera…")
-        self.camera_image_label.configure(image="", text="Capturing preview…")
+        self.camera_preview_btn.configure(state="disabled")
+        self.camera_arm_btn.configure(state="disabled")
+        if preview_only:
+            self.camera_preview_btn.configure(text="Capturing preview…")
+        else:
+            self.camera_arm_btn.configure(text="Arming camera…")
 
         def check_camera():
             if self.camera_process is not process or self.camera_stop_deadline is not None:
                 return
-            if process.poll() is not None:
-                error = f"Camera process exited with code {process.returncode}."
-            elif os.path.isfile(ready_path) and os.path.isfile(preview_path):
+            returncode = process.poll()
+            if preview_only and returncode == 0:
                 try:
                     with Image.open(preview_path) as source:
                         preview = source.convert("RGB")
@@ -790,26 +811,27 @@ class BehaviorAcquisitionApp(tk.Tk):
                 except (OSError, tk.TclError) as exc:
                     error = f"Could not display camera preview: {exc}"
                 else:
-                    self.camera_armed = True
-                    self.camera_on.set(True)
-                    self.camera_ready_btn.configure(text="Camera Armed")
-                    self.log(f"Camera armed. Output folder: {output_dir}")
-                    self.after(500, watch_camera)
+                    self.camera_process = None
+                    self.reset_camera_buttons()
+                    self.log(f"Camera preview saved in {output_dir}.")
                     return
+            elif returncode is not None:
+                error = f"Camera process exited with code {returncode}."
+            elif not preview_only and os.path.isfile(ready_path):
+                self.camera_armed = True
+                self.camera_on.set(True)
+                self.camera_arm_btn.configure(text="Camera Armed")
+                self.log(f"Camera armed. Output folder: {output_dir}")
+                self.after(500, watch_camera)
+                return
             elif time.monotonic() < deadline:
                 self.after(200, check_camera)
                 return
             else:
-                error = "Camera preview and arming timed out."
+                error = "Camera preview timed out." if preview_only else "Camera arming timed out."
 
-            if process.poll() is None:
-                try:
-                    process.terminate()
-                except OSError as exc:
-                    self.log(f"Could not stop camera: {exc}")
-            self.camera_ready_btn.configure(state="normal", text="Camera Ready")
-            self.camera_image_label.configure(image="", text=error)
             self.log(f"{error} See {log_path}")
+            self.disarm_camera()
 
         def watch_camera():
             if self.camera_process is not process or self.camera_stop_deadline is not None:
@@ -817,13 +839,14 @@ class BehaviorAcquisitionApp(tk.Tk):
             if process.poll() is None:
                 self.after(500, watch_camera)
                 return
-            self.camera_armed = False
-            self.camera_image_label.configure(image="", text="Camera process exited")
-            self.camera_preview_photo = None
-            self.camera_ready_btn.configure(state="normal", text="Camera Ready")
             self.log(f"Camera process exited with code {process.returncode}. See {log_path}")
+            self.stop_camera_recording()
 
         self.after(200, check_camera)
+
+    def reset_camera_buttons(self):
+        self.camera_preview_btn.configure(state="normal", text="Preview Camera")
+        self.camera_arm_btn.configure(state="normal", text="Arm Camera")
 
     def get_camera_recording_line(self):
         output = "port0/line2"
@@ -865,7 +888,8 @@ class BehaviorAcquisitionApp(tk.Tk):
         if process.poll() is None:
             if self.camera_stop_deadline is None:
                 self.camera_stop_deadline = time.monotonic() + 5.0
-                self.camera_ready_btn.configure(text="Stopping camera…", state="disabled")
+                self.camera_preview_btn.configure(state="disabled")
+                self.camera_arm_btn.configure(text="Stopping camera…", state="disabled")
                 try:
                     with open(os.path.join(self.camera_output_dir, "camera.stop"), "w"):
                         pass
@@ -886,9 +910,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.camera_stop_deadline = None
         self.camera_armed = False
         self.camera_on.set(False)
-        self.camera_preview_photo = None
-        self.camera_ready_btn.configure(state="normal", text="Camera Ready")
-        self.camera_image_label.configure(image="", text="")
+        self.reset_camera_buttons()
         return False
 
     def disarm_camera(self):
@@ -1078,10 +1100,10 @@ class BehaviorAcquisitionApp(tk.Tk):
         if not hasattr(self, "lever_hold_widgets"):
             return
         is_lever = self.is_lever_task()
-        if is_lever:
-            self.plot_camera_signal_check.grid(row=4, column=0, columnspan=2, padx=6, pady=4, sticky="w")
-        else:
-            self.plot_camera_signal_check.grid_remove()
+        self.set_task_control_visible(
+            self.plot_camera_signal_check, is_lever,
+            row=4, column=0, columnspan=2, padx=6, pady=4, sticky="w",
+        )
         is_dmts = self.is_dmts_task()
         is_tac = self.is_tac_task()
         is_tac_pretraining = self.is_tac_pretraining_task()
@@ -1093,20 +1115,23 @@ class BehaviorAcquisitionApp(tk.Tk):
             self.plot_soundcopy_check.configure(
                 variable=self.plot_soundcopy if is_passive else self.plot_behavior_soundcopy,
             )
-            self.plot_soundcopy_check.grid(row=6, column=0, columnspan=2, padx=6, pady=4, sticky="w")
-        else:
-            self.plot_soundcopy_check.grid_remove()
+        self.set_task_control_visible(
+            self.plot_soundcopy_check, is_passive or is_classic or is_dmts,
+            row=6, column=0, columnspan=2, padx=6, pady=4, sticky="w",
+        )
         if hasattr(self, 'sequence_values_widgets'):
             if is_dmts:
                 values_label, weights_label = 'Codes: Match / Non-match / Blank', 'Weights: Match / Non-match / Blank'
             elif is_classic:
-                values_label, weights_label = 'Sound IDs: GO / NoGo', 'Weights: GO / NoGo'
+                values_label, weights_label = 'Sound IDs', 'Regular GO / NoGo weights'
             elif is_tac:
                 values_label, weights_label = 'Sound IDs: Left / Right', 'Weights: Left / Right'
             else:
                 values_label, weights_label = 'Sound IDs', 'Sequence weights'
             self.sequence_values_widgets[0].configure(text=values_label, wraplength=150)
             self.sequence_weights_widgets[0].configure(text=weights_label, wraplength=150)
+            self.set_widget_pair_visible(self.sequence_values_widgets, not is_classic, row=0, col=2)
+            self.set_widget_pair_visible(self.classic_test_probability_widgets, is_classic, row=0, col=2)
 
         self.set_widget_pair_visible(self.smart_nogo_emphasis_widgets, is_classic, row=7, col=0)
         self.set_widget_pair_visible(self.classic_go_sound_widgets, is_classic, row=7, col=0)
@@ -1141,38 +1166,42 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.set_widget_pair_visible(self.lever_start_debounce_widgets, is_lever, row=7, col=2)
         self.set_widget_pair_visible(self.lever_release_window_widgets, is_lever, row=8, col=0)
         self.set_widget_pair_visible(self.lever_release_debounce_widgets, is_lever, row=8, col=2)
-        if is_lever:
-            self.lever_release_check.grid(row=9, column=0, columnspan=2, padx=4, pady=4, sticky="w")
-            self.lever_window_check.grid(row=9, column=2, columnspan=2, padx=4, pady=4, sticky="w")
-        else:
-            self.lever_release_check.grid_remove()
-            self.lever_window_check.grid_remove()
-        if is_lever:
-            self.lever_reward_test_check.grid(row=8, column=0, columnspan=4, padx=6, pady=4, sticky="w")
-        else:
-            self.lever_reward_test_check.grid_remove()
-        if is_dmts:
-            self.dmts_random_nonmatch_check.grid(row=0, column=1, padx=(8, 0), sticky="w")
-            self.dmts_random_match_check.grid(row=1, column=1, padx=(8, 0), sticky="w")
-        else:
-            self.dmts_random_nonmatch_check.grid_remove()
-            self.dmts_random_match_check.grid_remove()
+        self.set_task_control_visible(
+            self.lever_release_check, is_lever,
+            row=9, column=0, columnspan=2, padx=4, pady=4, sticky="w",
+        )
+        self.set_task_control_visible(
+            self.lever_window_check, is_lever,
+            row=9, column=2, columnspan=2, padx=4, pady=4, sticky="w",
+        )
+        self.set_task_control_visible(
+            self.lever_reward_test_check, is_lever,
+            row=8, column=0, columnspan=4, padx=6, pady=4, sticky="w",
+        )
+        self.set_task_control_visible(
+            self.dmts_random_nonmatch_check, is_dmts, row=0, column=1, padx=(8, 0), sticky="w",
+        )
+        self.set_task_control_visible(
+            self.dmts_random_match_check, is_dmts, row=1, column=1, padx=(8, 0), sticky="w",
+        )
         self.set_widget_pair_visible(self.dmts_modality_widgets, is_dmts, row=2, col=0)
-        if is_dmts:
-            self.dmts_nonmatch_only_sounds_check.grid()
-            self.no_lick_period_check.grid(row=18, column=2, columnspan=2, padx=6, pady=4, sticky="w")
-        else:
-            self.dmts_nonmatch_only_sounds_check.grid_remove()
-            self.no_lick_period_check.grid_remove()
+        self.set_task_control_visible(self.dmts_nonmatch_only_sounds_check, is_dmts)
+        self.set_task_control_visible(
+            self.no_lick_period_check, is_dmts,
+            row=18, column=2, columnspan=2, padx=6, pady=4, sticky="w",
+        )
         if is_lever or is_dmts:
             self.dmts_nonmatch_fa_noise_check.configure(text="No release noise" if is_lever else "Punishment WN (MISS / FA)")
             self.fa_noise_file_widgets[0].configure(text="Noise file")
-            noise_row = 11 if is_lever else 18
-            self.dmts_nonmatch_fa_noise_check.grid(row=noise_row, column=0, columnspan=2, padx=6, pady=4, sticky="w")
-            self.fa_noise_file_frame.grid(row=noise_row + 1, column=0, columnspan=4, sticky="ew")
-        else:
-            self.dmts_nonmatch_fa_noise_check.grid_remove()
-            self.fa_noise_file_frame.grid_remove()
+        noise_row = 11 if is_lever else 18
+        self.set_task_control_visible(
+            self.dmts_nonmatch_fa_noise_check, is_lever or is_dmts,
+            row=noise_row, column=0, columnspan=2, padx=6, pady=4, sticky="w",
+        )
+        self.set_task_control_visible(
+            self.fa_noise_file_frame, is_lever or is_dmts,
+            row=noise_row + 1, column=0, columnspan=4, sticky="ew",
+        )
         fixed_nonmatch = is_dmts and not self.dmts_random_match_trials.get()
         fixed_match = is_dmts and not self.dmts_random_match_sounds.get()
         self.set_widget_pair_visible(self.sample_sound_widgets, fixed_match or fixed_nonmatch, row=10, col=0)
@@ -1181,6 +1210,9 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.set_widget_pair_visible(self.dmts_sound_ids_widgets, is_dmts, row=16, col=0)
         if is_dmts:
             self.dmts_sound_ids_widgets[1].grid_configure(columnspan=3, sticky="ew")
+        self.set_widget_pair_visible(self.classic_probe_sound_ids_widgets, is_classic, row=16, col=0)
+        if is_classic:
+            self.classic_probe_sound_ids_widgets[1].grid_configure(columnspan=3, sticky="ew")
         self.set_widget_pair_visible(self.tac_left_channel_widgets, self.uses_dual_lick_channels(), row=12, col=0)
         self.set_widget_pair_visible(self.tac_right_channel_widgets, self.uses_dual_lick_channels(), row=12, col=2)
         self.set_widget_pair_visible(self.tac_left_threshold_widgets, self.uses_dual_lick_channels(), row=13, col=0)
@@ -1188,10 +1220,16 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.set_widget_pair_visible(self.tac_min_lick_count_widgets, is_tac, row=14, col=0)
         self.set_widget_pair_visible(self.dmts_misses_widgets, is_dmts, row=15, col=0)
         self.set_widget_pair_visible(self.dmts_reminders_widgets, is_dmts, row=15, col=2)
-        if is_dmts:
-            self.dmts_blank_timeout_check.grid(row=17, column=0, columnspan=4, padx=6, pady=4, sticky="w")
+        self.set_task_control_visible(
+            self.dmts_blank_timeout_check, is_dmts,
+            row=17, column=0, columnspan=4, padx=6, pady=4, sticky="w",
+        )
+
+    def set_task_control_visible(self, widget, visible, **layout):
+        if visible:
+            widget.grid(**layout)
         else:
-            self.dmts_blank_timeout_check.grid_remove()
+            widget.grid_remove()
 
     def update_valve_mapping_readouts(self):
         if not hasattr(self, "left_valve_var"):
@@ -1562,7 +1600,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             if playback_mode not in PLAYBACK_MODES:
                 raise ValueError("SoundSequenceMode must be Single cell or Cell range.")
         for key in ('GoSoundId', 'NoGoSoundId', 'GoWeight', 'NoGoWeight', 'SmartTaskNoGoEmphasisTrials',
-                    'DMTSFANoiseLevelMultiplier', 'PassiveSoundGap_s'):
+                    'DMTSFANoiseLevelMultiplier', 'PassiveSoundGap_s', 'ClassicTestProbability'):
             if key not in params:
                 continue
             try:
@@ -1570,10 +1608,15 @@ class BehaviorAcquisitionApp(tk.Tk):
             except (TypeError, ValueError):
                 raise ValueError(f'{key} must be a valid number') from None
             if (not math.isfinite(value) or value < 0 or ('SoundId' in key and not value.is_integer())
+                    or (key == 'ClassicTestProbability' and value > 1)
                     or (key == 'SmartTaskNoGoEmphasisTrials' and (value < 1 or not value.is_integer()))):
                 raise ValueError(f'Invalid protocol value for {key}: {params[key]}')
         if all(key in params for key in ('GoWeight', 'NoGoWeight')) and float(params['GoWeight']) + float(params['NoGoWeight']) <= 0:
             raise ValueError('Protocol GO / NoGo weights cannot both be zero')
+        probe_ids = params.get("ClassicProbeSoundIds", "")
+        probe_ids_error = validate_setting("classic_probe_sound_ids", probe_ids, {})
+        if probe_ids_error:
+            raise ValueError(f"ClassicProbeSoundIds: {probe_ids_error}")
         validation = self.__dict__.get('_entry_validation')
         was_importing = self.__dict__.get('_importing_protocol', False)
         self._importing_protocol = True
@@ -1712,6 +1755,12 @@ class BehaviorAcquisitionApp(tk.Tk):
                 no_go_weight = params.get("NoGoWeight", "0.5")
                 self.sequence_weights.set(f"{go_weight} {no_go_weight}")
                 applied += int("GoWeight" in params) + int("NoGoWeight" in params)
+                sequence_changed = True
+            if hasattr(self, "classic_test_probability") and not (
+                self.is_lever_task() or self.is_passive_task() or self.is_dmts_task() or self.is_tac_family_task()
+            ):
+                self.classic_test_probability.set(params.get("ClassicTestProbability", "0"))
+                self.classic_probe_sound_ids.set(probe_ids)
                 sequence_changed = True
             if sequence_changed:
                 self.generate_sequence(log=False)
@@ -1907,11 +1956,14 @@ class BehaviorAcquisitionApp(tk.Tk):
 
     def _start_live_session(self):
         self.reload_ni_connections()
+        process = self.camera_process
+        if process is not None and process.poll() is None and not self.camera_armed:
+            self.log("Wait for the camera preview or arming to finish before starting acquisition.")
+            return
         camera_line = None
         if self.camera_on.get() and not self.simulation_mode.get():
-            process = self.camera_process
             if not self.camera_armed or self.camera_stop_deadline is not None or process is None or process.poll() is not None:
-                self.log("Click Camera Ready and wait for Camera Armed before starting video.")
+                self.log("Click Arm Camera and wait for Camera Armed before starting video.")
                 return
             if nidaqmx is None:
                 self.log("Camera recording requires NI-DAQmx.")
@@ -2776,6 +2828,8 @@ class BehaviorAcquisitionApp(tk.Tk):
             "TaskType": self.task_type.get(),
             "GoWeight": sequence_weights[0] if len(sequence_weights) > 0 else "",
             "NoGoWeight": sequence_weights[1] if len(sequence_weights) > 1 else "",
+            "ClassicTestProbability": self.classic_test_probability.get(),
+            "ClassicProbeSoundIds": self.classic_probe_sound_ids.get(),
             "BlankWeight": sequence_weights[2] if self.is_dmts_task() and len(sequence_weights) > 2 else "0",
             "GoSoundId": self.lever_go_sound_id.get() if self.is_lever_task() else (sequence_values[0] if len(sequence_values) > 0 else ""),
             "StartSeq": self.lever_go_sound_id.get(),
@@ -2877,6 +2931,8 @@ class BehaviorAcquisitionApp(tk.Tk):
             "SmartTaskNoGoEmphasisTrials",
             "GoWeight",
             "NoGoWeight",
+            "ClassicTestProbability",
+            "ClassicProbeSoundIds",
             "BlankWeight",
             "GoSoundId",
             "StartSeq",
@@ -2984,6 +3040,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             "trigger_sample": trigger_sample,
             "crossing_duration_s": "",
             "TrialType": f"{trial_type_id} {trial_type}",
+            "is_test_probe": int(trial_type == "Test/Probe noGo"),
             "HIT": "",
             "smart_task_pavlov": "",
             "smart_task_phase": (getattr(self, "_smart_gonogo_phase", "idle")
@@ -3031,6 +3088,8 @@ class BehaviorAcquisitionApp(tk.Tk):
             "trigger_time_s": f"{trigger_time_s:.6f}",
             "trigger_sample": trigger_sample,
             "task_type": params["TaskType"],
+            "classic_test_probability": params["ClassicTestProbability"],
+            "classic_probe_sound_ids": params["ClassicProbeSoundIds"],
             "blank_weight": params["BlankWeight"],
             "behavior_signal_channel": params["BehaviorSignalChannel"],
             "behavior_signal_column": params["BehaviorSignalColumn"],
@@ -4646,8 +4705,6 @@ class BehaviorAcquisitionApp(tk.Tk):
             row["CR"] = int(total_s < hit_threshold_s)
             row["FA"] = int(total_s >= hit_threshold_s)
             row["ResultType"] = "CR" if row["CR"] else "FA"
-            if row["FA"]:
-                self.active_trial_extra_timeout_s = self.get_punish_no_go_fa_s()
         self.apply_trial_timeout(row, trial_end_s)
         self.set_trial_end_time(row, trial_end_s)
         self.write_trial_log()
@@ -4683,8 +4740,6 @@ class BehaviorAcquisitionApp(tk.Tk):
             row["CR"] = int(lick_count < min_lick_count)
             row["FA"] = int(lick_count >= min_lick_count)
             row["ResultType"] = "CR" if row["CR"] else "FA"
-            if row["FA"]:
-                self.active_trial_extra_timeout_s = self.get_punish_no_go_fa_s()
         self.apply_trial_timeout(row, trial_end_s)
         self.set_trial_end_time(row, trial_end_s)
         self.write_trial_log()
@@ -4714,7 +4769,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             or trial_type.endswith("DMTS-nonmatch")
             or trial_type.endswith("tAC-left")
             or trial_type.endswith("tAC-right")
-        ) and row["ResultType"] == "FA"
+        ) and row["ResultType"] == "FA" and not row.get("is_test_probe")
         wrong_match_choice = (
             trial_type.endswith("DMTS-match")
             and row["ResultType"] == "MISS"
@@ -5508,7 +5563,26 @@ class BehaviorAcquisitionApp(tk.Tk):
             except Exception:
                 seed = seed_text
             rng = random.Random(seed)
+        test_probability = 0.0
+        if hasattr(self, "classic_test_probability") and not (
+            self.is_dmts_task() or self.is_lever_task() or self.is_tac_family_task() or self.is_passive_task()
+        ) and getattr(self, "_smart_gonogo_phase", "idle") == "idle":
+            test_probability = self.parse_float(self.classic_test_probability, 0)
         self.sound_sequence = rng.choices(values, weights=weights, k=length)
+        if test_probability > 0 and len(values) >= 2:
+            probe_text = self.classic_probe_sound_ids.get().strip()
+            probe_ids = list(dict.fromkeys(map(int, numbers(probe_text, integer=True)))) if probe_text else [values[1]]
+            conditions = [self.classify_trial_sound(sound_id) for sound_id in self.sound_sequence]
+            probe_slots = [code == 2 and rng.random() < test_probability for code, _ in conditions]
+            for index, (sound_id, is_probe) in enumerate(zip(self.sound_sequence, probe_slots)):
+                code, label = conditions[index]
+                if is_probe:
+                    sound_id = rng.choice(probe_ids)
+                    code, label = 2, "Test/Probe noGo"
+                stimulus = self.make_trial_stimulus(sound_id=sound_id)
+                stimulus.update(trial_type_id=code, trial_type=label)
+                self.trial_stimulus_sequence.append(stimulus)
+                self.sound_sequence[index] = sound_id
         self.sound_sequence_index = 0
         if self.is_dmts_task():
             self._sequence_dmts_modality_probabilities = tuple(probabilities)
@@ -5980,6 +6054,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         ):
             add(column, description, [int(row.get(source, row.get("sound_id", 0)) or 0) for row in rows], "int64")
         for column, description in {
+            "is_test_probe": "Classic Go/No-Go Test/Probe trial flag.",
             "sample_light_id": "Sample light pattern ID.",
             "test_light_id": "Test light pattern ID.",
             "dmts_light_confirmed": "Whether DMTS light output was confirmed.",
@@ -6029,6 +6104,8 @@ class BehaviorAcquisitionApp(tk.Tk):
             ("DMTSFANoiseRepeats", 3),
             ("GoWeight", params["GoWeight"]),
             ("NoGoWeight", params["NoGoWeight"]),
+            ("ClassicTestProbability", params["ClassicTestProbability"]),
+            ("ClassicProbeSoundIds", params["ClassicProbeSoundIds"]),
             ("BlankWeight", params["BlankWeight"]),
             ("TriggerType", params["TriggerTypeDropDown"]),
             ("Threshold", params["LeverThreshold"]),
@@ -6480,9 +6557,11 @@ class BehaviorAcquisitionApp(tk.Tk):
     def update_gonogo_smart_task(self):
         if self.is_lever_task() or self.is_tac_family_task():
             return
-        phase = getattr(self, '_smart_gonogo_phase', 'idle')
+        previous_phase = getattr(self, '_smart_gonogo_phase', 'idle')
+        phase = previous_phase
         completed = [row for row in self.trial_rows
                      if row.get('trial_end_s') not in (None, '')
+                     and not row.get('is_test_probe')
                      and row.get('ResultType') in ('HIT', 'MISS', 'CR', 'FA', 'BLANK')]
         count = len(completed)
         weights = None
@@ -6512,13 +6591,20 @@ class BehaviorAcquisitionApp(tk.Tk):
                     self._smart_gonogo_target = int(float(setting.get())) if setting is not None else 25
         self._smart_gonogo_phase = phase
         if weights is None:
+            # The balanced queue was built without probes. Refresh it before
+            # consuming any trials in the monitoring phase.
+            if previous_phase == 'balanced' and phase == 'idle':
+                test_setting = getattr(self, "classic_test_probability", None)
+                if test_setting is not None and self.parse_float(test_setting, 0) > 0:
+                    self.generate_sequence(log=False, apply_modality=False)
+                    self.plot_queue.put(('log', 'SmartTask Go/No-Go: monitoring; configured probe probability restored.'))
             return
         self._smart_gonogo_block_start = count
         self.sequence_weights.set(weights)
         self.generate_sequence(log=False, apply_modality=False)
         self.plot_queue.put(('log', 'SmartTask Go/No-Go: ' + (
-            f'GO 0.2 / NoGo 0.8 for {self._smart_gonogo_target} trials.' if phase == 'nogo' else
-            'GO 0.5 / NoGo 0.5 for 25 protected trials.' if phase == 'balanced' else
+            f'GO 0.2 / NoGo 0.8 for {self._smart_gonogo_target} trials; probes paused.' if phase == 'nogo' else
+            'GO 0.5 / NoGo 0.5 for 25 protected trials; probes paused.' if phase == 'balanced' else
             'disabled; GO 0.5 / NoGo 0.5 restored.')))
 
     def get_match_go_hit_rate(self):
@@ -6572,7 +6658,29 @@ class BehaviorAcquisitionApp(tk.Tk):
         frame.pack(fill=tk.BOTH, expand=True)
         frame.rowconfigure(0, weight=1)
         frame.columnconfigure(0, weight=1)
-        self.results_canvas = tk.Canvas(frame, bg="white", highlightthickness=0)
+        tabs = ttk.Notebook(frame)
+        tabs.grid(row=0, column=0, sticky="nsew")
+        overview = ttk.Frame(tabs)
+        overview.rowconfigure(0, weight=1)
+        overview.columnconfigure(0, weight=1)
+        tabs.add(overview, text="Overview")
+        probes = ttk.Frame(tabs, padding=10)
+        probes.rowconfigure(0, weight=1)
+        probes.columnconfigure(0, weight=1)
+        tabs.add(probes, text="Probe Trials")
+        self.probe_results_tabs = tabs
+        self.probe_results_panel = probes
+        self.probe_results_table = ttk.Treeview(probes, columns=("sound", "fa", "cr", "total"), show="headings")
+        for column, heading in (("sound", "Probe sound ID"), ("fa", "FA"), ("cr", "CR"), ("total", "Total")):
+            self.probe_results_table.heading(column, text=heading)
+            self.probe_results_table.column(column, width=110, anchor="center")
+        scroll = ttk.Scrollbar(probes, orient="vertical", command=self.probe_results_table.yview)
+        self.probe_results_table.configure(yscrollcommand=scroll.set)
+        self.probe_results_table.grid(row=0, column=0, sticky="nsew")
+        scroll.grid(row=0, column=1, sticky="ns")
+        self.probe_results_empty = ttk.Label(probes, text="No completed probe trials yet.")
+        self.probe_results_empty.grid(row=1, column=0, sticky="w")
+        self.results_canvas = tk.Canvas(overview, bg="white", highlightthickness=0)
         self.results_canvas.grid(row=0, column=0, sticky="nsew")
         self.results_canvas.bind("<Configure>", lambda _event: self.redraw_results_window())
         self.redraw_results_window()
@@ -6582,6 +6690,38 @@ class BehaviorAcquisitionApp(tk.Tk):
             self.results_window.destroy()
         self.results_window = None
         self.results_canvas = None
+        self.probe_results_table = None
+
+    def update_probe_results(self):
+        table = getattr(self, "probe_results_table", None)
+        if table is None:
+            return
+        counts = {}
+        for row in self.trial_rows:
+            result = row.get("ResultType")
+            if not row.get("is_test_probe") or row.get("trial_end_s") in (None, "") or result not in ("FA", "CR"):
+                continue
+            sound_id = int(row["sound_id"])
+            counts.setdefault(sound_id, {"FA": 0, "CR": 0})[result] += 1
+        classic = not (self.is_dmts_task() or self.is_lever_task() or self.is_tac_family_task() or self.is_passive_task())
+        self.probe_results_tabs.tab(self.probe_results_panel, state="normal" if classic or counts else "hidden")
+        for sound_id, outcomes in sorted(counts.items()):
+            key = str(sound_id)
+            fa, cr = outcomes["FA"], outcomes["CR"]
+            values = (sound_id, fa, cr, fa + cr)
+            if table.exists(key):
+                table.item(key, values=values)
+            else:
+                table.insert("", "end", iid=key, values=values)
+        for key in table.get_children():
+            if int(key) not in counts:
+                table.delete(key)
+        for index, sound_id in enumerate(sorted(counts)):
+            table.move(str(sound_id), "", index)
+        if counts:
+            self.probe_results_empty.grid_remove()
+        else:
+            self.probe_results_empty.grid()
 
     def redraw_results_window(self):
         if self.results_canvas is None:
@@ -6592,6 +6732,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             return
 
         canvas = self.results_canvas
+        self.update_probe_results()
         canvas.delete("all")
         width = max(520, canvas.winfo_width())
         height = max(320, canvas.winfo_height())
@@ -6689,6 +6830,9 @@ class BehaviorAcquisitionApp(tk.Tk):
         for offset in range(count):
             if stimuli:
                 item = stimuli[(self.trial_stimulus_index + offset) % len(stimuli)]
+                if item.get('trial_type') == 'Test/Probe noGo':
+                    preview.append('Probe')
+                    continue
                 code = item.get('trial_type_id')
             else:
                 if self.play_sound_on_crossing.get():
@@ -6746,7 +6890,9 @@ class BehaviorAcquisitionApp(tk.Tk):
         cell_width = (right - left) / len(rows)
         for index, kind in enumerate(rows):
             x = left + (index + 0.5) * cell_width
-            if kind in y_positions:
+            if kind == 'Probe':
+                canvas.create_text(x, y_positions['NoGo'], text='P', fill='#1f77b4')
+            elif kind in y_positions:
                 y = y_positions[kind]
                 half = min(10, cell_width * 0.32)
                 canvas.create_rectangle(x - half, y - 7, x + half, y + 7,

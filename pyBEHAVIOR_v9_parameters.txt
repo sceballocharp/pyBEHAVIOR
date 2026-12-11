@@ -1,0 +1,118 @@
+pyBEHAVIOR v9 Behavior tab parameter reference
+
+Format: Parameter | Task or mode (GUI label when it changes) | Default
+Defaults are the values in a fresh v9 launch before loading a protocol. The
+Task type field starts blank, which uses ClassicGoNoGo behavior. "Blank" is an
+empty field. "All tasks" includes ClassicGoNoGo, DMTS, Lever, Passive, tAC and
+tACPretraining. General controls may also be used manually. Paths beginning
+with <app> are relative to the pyBEHAVIOR application directory.
+
+CAMERA, FILES AND SESSION
+
+Camera ON | All tasks | Off
+Simulation | All tasks | Off
+NI script | All tasks | <app>\setup_connects.json
+Sound .mat | Tasks using sound and manual sound testing | \\helix.pasteur.fr\projects\Bathellierlab\User_folders\Sebastian\Sounds\FM_GoNoGo\12-Jan-2026\AllSounds_Corrected.mat
+User | All tasks | username
+Mouse | All tasks | 1
+Project | All tasks | ProjectName
+Output | All tasks | NWB
+Save root | All tasks | \\helix.pasteur.fr\projects\Bathellierlab\Data\Behavior
+
+TRIGGER, REWARD AND STIMULUS
+
+Trigger | All tasks | IRFork at launch; set to Lick and locked when Passive is selected
+Threshold V | Lever and single-channel triggering, including ClassicGoNoGo and DMTS in IRFork mode | 1 V
+Write BehaviorSignal.bin | All tasks | On
+Trigger reward | Tasks with automatic reward | On
+Pulse ms [left valve] | Automatic left reward and manual left valve | 50 ms
+Pulse ms [right valve] | Automatic right reward and manual right valve | 50 ms
+Play sound | Tasks using sound | On
+Sound id | Manual sound test and default sound selection | Initialized to 1; startup sequence generation sets it to the first generated ID (1 or 10)
+Level | Tasks using sound and manual sound testing | 1
+Light TTL ms | Tasks using Braincodec light triggers | 200 ms
+
+CLOSED LOOP SEQUENCE
+
+Length | Sequence generation | 300
+Sound IDs [sequence values] | DMTS (Codes: Match / Non-match / Blank); tAC (Sound IDs: Left / Right); Lever, Passive and tACPretraining (Sound IDs, shown) | 1 10 at launch; DMTS generation normalizes values to 1 2 0
+Sequence weights | ClassicGoNoGo (Regular GO / NoGo weights); DMTS (Weights: Match / Non-match / Blank); tAC (Weights: Left / Right); Lever, Passive and tACPretraining (Sequence weights, shown) | 0.5 0.5 at launch; set to 1 0 when Passive is selected
+NO-GO Reg/Test Prob. [regular] | ClassicGoNoGo | 1
+NO-GO Reg/Test Prob. [test] | ClassicGoNoGo | 0
+Seed | Sequence generation | Blank
+Max trials | Session trial limit | 0 (unlimited)
+Sound / Light probabilities | DMTS | 1 0 (sound only)
+Random NonMatch sounds | DMTS | Off
+Random Match sounds | DMTS | On
+NonMatch Only Sounds | DMTS | Off
+SmartTask | ClassicGoNoGo and DMTS adaptive training | Off
+NoGo emphasis trials | ClassicGoNoGo SmartTask | 25
+Reward Test/Probe Trials | Lever | Off
+
+ACQUISITION AND PLOT AXES
+
+Device | All tasks | Dev1 from setup_connects.json
+Channels | All tasks | ai6,ai5,ai1,ai0,ai4 from setup_connects.json
+Rate Hz | All tasks | 1000 Hz
+Callback s | All tasks | 0.1 s
+Plot Camera <channel> | Lever (Plot Camera ai0 with the default rig) | On
+Plot SoundCopy [behavior] | ClassicGoNoGo and DMTS | Off
+Plot SoundCopy [passive] | Passive | On
+Window s | All tasks | 10 s
+Left ymin | All tasks | -1
+Left ymax | All tasks | 5
+Right ymin | All tasks | -1
+Right ymax | All tasks | 5
+Auto scale | All tasks | Off
+Subtract baseline | All tasks | Off
+
+TRIAL STRUCTURE
+
+Task type | All tasks | Blank (ClassicGoNoGo behavior)
+RewardGo | ClassicGoNoGo, DMTS, Lever, Passive and tAC (shown) | Blank
+Pavlov | ClassicGoNoGo, DMTS and tAC | 0
+ITI s | ClassicGoNoGo, DMTS, Lever, Passive and tAC | 1 s
+ITI min | ClassicGoNoGo, DMTS, Lever, Passive and tAC | Blank
+ITI max | ClassicGoNoGo, DMTS, Lever, Passive and tAC | Blank
+Trial s | ClassicGoNoGo, DMTS, Lever and tAC | Computed readout; 2.05 s at launch, 2 s when switching to DMTS with factory inputs
+Response s | ClassicGoNoGo, DMTS and tAC | 2 s
+Reward delay s | ClassicGoNoGo, DMTS, Passive and tAC | 0 s
+Sound delay s | ClassicGoNoGo and Passive | 0 s
+Delay s | DMTS sample-to-test delay | 0 s
+Punish FA | ClassicGoNoGo, DMTS and tAC | Blank (0 s)
+Min licks | ClassicGoNoGo and DMTS (Lick mode) | Blank (1 lick)
+Lick thresh | ClassicGoNoGo (Lick mode) | Blank (falls back to Threshold V)
+Resp. hold % | ClassicGoNoGo and DMTS (fork response) | 50%
+GO Sound ID | ClassicGoNoGo | 1
+NoGo Sound ID | ClassicGoNoGo | 10
+Probe Trials IDs | ClassicGoNoGo | Blank
+Playback mode | Lever and Passive | Cell range for Lever; Single cell on entry to Passive
+First cell ID | Lever and Passive in Cell range; Lever and Passive in Single cell (Cell ID) | 1
+Last cell ID | Lever and Passive (Cell range) | 6
+Sound gap s | Passive (Cell range) | 0.5 s
+Test start ID | Lever in Cell range; Lever in Single cell (Test cell ID) | 10
+GO weight | Lever | 1
+Test weight | Lever | 0
+Lever hold s | Lever | 1 s
+Start debounce s | Lever | 0.1 s
+Release window s | Lever release modes | 0.25 s
+Release debounce s | Lever | 0.05 s
+Require release + bonus | Lever | Off
+Require release within window | Lever | Off
+Bonus pulses | Lever bonus release mode | 3
+Punishment noise | DMTS (Punishment WN (MISS / FA)); Lever (No release noise) | Off
+Noise file | DMTS and Lever | <app>\Sounds\Punishment\white_noise.wav
+WN level x | DMTS and Lever | 1.25
+Sample Sound ID | DMTS when either random sound option is off | 1
+Test Sound ID | DMTS when Random NonMatch sounds is off | 1
+Fork grace s | DMTS (IRFork mode; field hidden in v9) | 0.1 s
+Sound IDs [DMTS sound pool] | DMTS | 1:16
+Left chan | DMTS (Lick mode), tAC and tACPretraining | ai0 from setup_connects.json
+Right chan | DMTS (Lick mode), tAC and tACPretraining | ai1 from setup_connects.json
+Left thresh | DMTS (Lick mode), tAC and tACPretraining | 1 V
+Right thresh | DMTS (Lick mode), tAC and tACPretraining | 1 V
+Choice licks | tAC | 1
+Match misses | DMTS | 5
+Reminder trials | DMTS | 3
+Timeout for licking during blank response window | DMTS | Off
+NoLick period | DMTS | Off

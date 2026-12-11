@@ -30,6 +30,7 @@ PREVIEW_FILE = os.path.join(OUTPUT_DIR, "preview.png")
 STOP_FILE = os.path.join(OUTPUT_DIR, "camera.stop")
 METADATA_FILE = os.path.join(OUTPUT_DIR, "Video_frame_ids.csv")
 XML_CONFIG_FILE = sys.argv[2] if len(sys.argv) > 2 else "D:/test_camera/chronology_settings2.xml"
+MODE = sys.argv[3] if len(sys.argv) > 3 else "preview-and-arm"
 FPS = 30.0
 
 # Configuration de la communication série avec l'Arduino
@@ -266,10 +267,12 @@ def run_recording_phase(cam: Camera, xml_path: str):
 
 
 def main():
+  if MODE not in ("preview", "arm", "preview-and-arm"):
+    raise SystemExit(f"Unknown camera mode: {MODE}")
   os.makedirs(OUTPUT_DIR, exist_ok=True)
   print(f"[Config] Dossier de sauvegarde vidéo : {OUTPUT_DIR}")
 
-  arduino = connect_arduino(ARDUINO_PORT, ARDUINO_BAUD)
+  arduino = connect_arduino(ARDUINO_PORT, ARDUINO_BAUD) if MODE != "arm" else None
 
   try:
     with VmbSystem.get_instance() as vmb:
@@ -282,10 +285,12 @@ def main():
         print(f"Caméra connectée : {cam.get_name()}")
 
         # Phase 1 : Réglages + impulsion Arduino de 50 ms + sauvegarde d'aperçu
-        run_preview_phase(cam, arduino, XML_CONFIG_FILE, PREVIEW_FILE)
+        if MODE != "arm":
+          run_preview_phase(cam, arduino, XML_CONFIG_FILE, PREVIEW_FILE)
 
         # Phase 2 : Réarmement du trigger + attente du signal Arduino + enregistrement
-        run_recording_phase(cam, XML_CONFIG_FILE)
+        if MODE != "preview":
+          run_recording_phase(cam, XML_CONFIG_FILE)
   finally:
     if arduino is not None and arduino.is_open:
       arduino.close()

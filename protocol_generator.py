@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from tkinter import filedialog, messagebox, ttk
 
 from passive_sound import PLAYBACK_MODES, SAMPLE_RATE, get_passive_sound
+from gui_validation import validate_setting
 
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -35,6 +36,8 @@ PARAMETERS = [
     Parameter("MaxTrials", "Max trials", "300", "GoNoGo", "int"),
     Parameter("GoWeight", "Go weight", "0.5", "GoNoGo", "float"),
     Parameter("NoGoWeight", "No-go weight", "0.5", "GoNoGo", "float"),
+    Parameter("ClassicTestProbability", "Test/Probe probability within NO-GO", "0", "GoNoGo", "float"),
+    Parameter("ClassicProbeSoundIds", "Probe Trials IDs", "", "GoNoGo"),
     Parameter("GoSoundId", "Go sound ID", "1", "GoNoGo", "int"),
     Parameter("NoGoSoundId", "No-go sound ID", "10", "GoNoGo", "int"),
     Parameter("SoundLevel", "Sound level", "1", "GoNoGo", "float"),
@@ -824,6 +827,11 @@ class ProtocolGenerator(tk.Tk):
             return errors
         if abs((self.parse_float("GoWeight", 0) + self.parse_float("NoGoWeight", 0)) - 1.0) > 1e-6:
             errors.append("Go and no-go weights must sum to 1.")
+        if not 0 <= self.parse_float("ClassicTestProbability", -1) <= 1:
+            errors.append("Test/Probe probability must be between 0 and 1.")
+        probe_error = validate_setting("classic_probe_sound_ids", self.variables["ClassicProbeSoundIds"].get(), {})
+        if probe_error:
+            errors.append(f"Probe Trials IDs: {probe_error}.")
         if trigger == "IRFork" and not 0 <= self.parse_float("HITThreshold_percent", -1) <= 100:
             errors.append("HIT threshold % must be between 0 and 100.")
         if trigger == "Lick" and self.parse_int("Minlickcount", 0) < 1:

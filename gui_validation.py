@@ -7,7 +7,7 @@ from tkinter import ttk
 
 
 OPTIONAL = {'random_seed', 'task_type', 'iti_rand_min_s', 'iti_rand_max_s',
-            'reward_go', 'punish_no_go_fa', 'min_lick_count', 'lick_threshold'}
+            'reward_go', 'punish_no_go_fa', 'min_lick_count', 'lick_threshold', 'classic_probe_sound_ids'}
 TEXT = {'user_name', 'mouse_id', 'project_name', 'device', 'random_seed',
         'save_root', 'ni_script', 'sound_file', 'fa_noise_file'}
 INTEGER = {'sound_id', 'classic_go_sound_id', 'classic_nogo_sound_id',
@@ -84,6 +84,12 @@ def validate_setting(name, text, context):
             if any(int(v) < 1 for v in re.split('[:-]', token)):
                 return 'Sound IDs must be positive'
         return ''
+    if name == 'classic_probe_sound_ids':
+        try:
+            ids = numbers(text, integer=True)
+        except ValueError:
+            return 'Enter a list of whole-number sound IDs'
+        return '' if all(sound_id > 0 for sound_id in ids) else 'Sound IDs must be positive'
     if name in {'sequence_values', 'sequence_weights', 'dmts_modality_probabilities'}:
         try:
             values = numbers(text, integer=name == 'sequence_values')
@@ -119,7 +125,7 @@ def validate_setting(name, text, context):
         return 'Must be greater than 0'
     if name not in SIGNED and value < 0:
         return 'Must be 0 or greater'
-    if name in {'reward_go', 'pavlov'} and value > 1:
+    if name in {'reward_go', 'pavlov', 'classic_test_probability'} and value > 1:
         return 'Probability must be 0 to 1'
     if name in {'classic_go_sound_id', 'classic_nogo_sound_id'}:
         other = 'classic_nogo_sound_id' if name == 'classic_go_sound_id' else 'classic_go_sound_id'
@@ -250,6 +256,8 @@ class ValidatedEntry(ttk.Frame):
         source.trace_add('write', lambda *_: manager.refresh(name, source.get(), external=True))
 
     def show_error(self, error):
+        if self.entry.instate(['disabled']):
+            error = ''
         self.entry.state(['invalid'] if error else ['!invalid'])
         if error:
             self.message.configure(text=error + '\nLast valid value stays active')

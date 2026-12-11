@@ -55,6 +55,10 @@ The root frame is split into two main columns. `build_scrollable_settings()` pla
 
 `Trigger And Sound` also includes read-only status text for the selected behavior channel, active task rule, reward valve mapping, and light trigger TTL line. These labels are backed by `behavior_channel_var`, `behavior_rule_var`, `left_valve_var`, `right_valve_var`, and `light_ttl_var`, and are refreshed by `update_behavior_readouts()` or `update_valve_mapping_readouts()`.
 
+## Camera
+
+With acquisition stopped, **Preview Camera** captures a still image and releases the camera. **Arm Camera** can be used with or without a preview. It prepares the recording stream and checks **Camera ON** when the camera is ready. **Start Live** sends the recording trigger. **Disarm Camera** releases an armed camera before acquisition.
+
 ## Braincodec Tab
 
 `_build_braincodec_tab(parent)` creates the Braincodec tab. It imports and embeds `BraincodecTkPanel` from `braincodec.tk_panel`.

@@ -131,6 +131,12 @@ active_lick_count >= Minlickcount
 
 For no-go trials, reaching `Minlickcount` is FA; otherwise CR.
 
+### Regular and Test/Probe trials
+
+The sequence uses GO and NO-GO weights first. **NO-GO Probe Prob.** gives the chance that a selected NO-GO trial becomes a Test/Probe trial. The regular NO-GO share is 1 minus that probability. `ClassicTestProbability` defaults to 0, including for older protocols. With 50% NO-GO and a 20% probe setting, probes make up 10% of all trials in expectation.
+
+Each generated Test/Probe trial draws a sound uniformly from the distinct IDs in **Probe Trials IDs** (`ClassicProbeSoundIds`). Enter positive integer IDs separated by spaces, commas, or semicolons. A blank list uses the NO-GO sound. Probes score as NO-GO in both trigger modes. A qualifying response is FA and a response below criterion is CR. Both outcomes use the ordinary ITI, with no reward or punishment. The trial log marks probes as `2 Test/Probe noGo`, and NWB keeps trial type code 2 with a separate `is_test_probe` flag. SmartTask uses regular trials for its rates and block lengths. During NO-GO emphasis and the protected balanced block, effective NO-GO Reg/Test probabilities are 1/0. The configured split applies again when SmartTask returns to monitoring or is disabled.
+
 ### Reward Rules
 
 `maybe_send_go_reward()` sends response-contingent rewards for GO HITs using `RewardGo`.
