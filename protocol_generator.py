@@ -36,6 +36,7 @@ PARAMETERS = [
     Parameter("MaxTrials", "Max trials", "300", "GoNoGo", "int"),
     Parameter("GoWeight", "Go weight", "0.5", "GoNoGo", "float"),
     Parameter("NoGoWeight", "No-go weight", "0.5", "GoNoGo", "float"),
+    Parameter("BlankWeight", "Blank weight (silent)", "0", "GoNoGo", "float"),
     Parameter("ClassicTestProbability", "Test/Probe probability within NO-GO", "0", "GoNoGo", "float"),
     Parameter("ClassicProbeSoundIds", "Probe Trials IDs", "", "GoNoGo"),
     Parameter("GoSoundId", "Go sound ID", "1", "GoNoGo", "int"),
@@ -517,6 +518,8 @@ class ProtocolGenerator(tk.Tk):
         is_tac_pre = values.get("TaskType") in {"tACPretraining", "tAC-pretraining", "tAC_pretraining"}
         is_tac = values.get("TaskType") == "tAC" or (not is_dmts and "TACLeftChannel" in values)
         is_passive = values.get("TaskType", "").strip().lower() == "passive"
+        if not (is_dmts or is_lever or is_tac or is_tac_pre or is_passive):
+            values.setdefault("BlankWeight", "0")
         if is_passive or is_lever:
             values["SoundSequenceMode"] = protocol_playback_mode(values, passive=is_passive)
         if is_passive:
@@ -827,6 +830,9 @@ class ProtocolGenerator(tk.Tk):
             return errors
         if abs((self.parse_float("GoWeight", 0) + self.parse_float("NoGoWeight", 0)) - 1.0) > 1e-6:
             errors.append("Go and no-go weights must sum to 1.")
+        blank_weight = self.parse_float("BlankWeight", float("nan"))
+        if not math.isfinite(blank_weight) or blank_weight < 0:
+            errors.append("Blank weight must be finite and nonnegative.")
         if not 0 <= self.parse_float("ClassicTestProbability", -1) <= 1:
             errors.append("Test/Probe probability must be between 0 and 1.")
         probe_error = validate_setting("classic_probe_sound_ids", self.variables["ClassicProbeSoundIds"].get(), {})

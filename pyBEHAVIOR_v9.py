@@ -448,6 +448,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.sequence_length = tk.StringVar(value="300")
         self.sequence_values = tk.StringVar(value="1 10")
         self.sequence_weights = tk.StringVar(value="0.5 0.5")
+        self.classic_blank_weight = tk.StringVar(value="0")
         self.classic_test_probability = tk.StringVar(value="0")
         self.classic_probe_sound_ids = tk.StringVar(value="")
         self.sequence_index_var = tk.StringVar(value="0")
@@ -489,6 +490,9 @@ class BehaviorAcquisitionApp(tk.Tk):
         )
         self.smart_task_check.grid(row=0, column=0, sticky="w")
         self.smart_nogo_emphasis_widgets = self._entry(seq, 0, "NoGo emphasis trials", self.smart_nogo_emphasis_trials, width=6, row=7)
+        self.classic_blank_weight_widgets = self._entry(
+            seq, 2, "Blank weight (silent)", self.classic_blank_weight, width=6, row=7,
+        )
         ttk.Button(seq, text="ReGenerate Sequence", command=self.generate_sequence).grid(row=9, column=0, columnspan=4, sticky="ew", padx=6, pady=6)
 
         acquisition_row = ttk.Frame(parameter_column)
@@ -1134,6 +1138,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             self.set_widget_pair_visible(self.classic_test_probability_widgets, is_classic, row=0, col=2)
 
         self.set_widget_pair_visible(self.smart_nogo_emphasis_widgets, is_classic, row=7, col=0)
+        self.set_widget_pair_visible(self.classic_blank_weight_widgets, is_classic, row=7, col=2)
         self.set_widget_pair_visible(self.classic_go_sound_widgets, is_classic, row=7, col=0)
         self.set_widget_pair_visible(self.classic_nogo_sound_widgets, is_classic, row=7, col=2)
         self.set_widget_pair_visible(self.reward_go_widgets, not is_tac_pretraining, row=1, col=0)
@@ -1599,7 +1604,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             playback_mode = protocol_playback_mode(params, passive=task_type == "passive")
             if playback_mode not in PLAYBACK_MODES:
                 raise ValueError("SoundSequenceMode must be Single cell or Cell range.")
-        for key in ('GoSoundId', 'NoGoSoundId', 'GoWeight', 'NoGoWeight', 'SmartTaskNoGoEmphasisTrials',
+        for key in ('GoSoundId', 'NoGoSoundId', 'GoWeight', 'NoGoWeight', 'BlankWeight', 'SmartTaskNoGoEmphasisTrials',
                     'DMTSFANoiseLevelMultiplier', 'PassiveSoundGap_s', 'ClassicTestProbability'):
             if key not in params:
                 continue
@@ -1761,6 +1766,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             ):
                 self.classic_test_probability.set(params.get("ClassicTestProbability", "0"))
                 self.classic_probe_sound_ids.set(probe_ids)
+                self.classic_blank_weight.set(params.get("BlankWeight", "0"))
                 sequence_changed = True
             if sequence_changed:
                 self.generate_sequence(log=False)
@@ -2064,6 +2070,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.last_callback_duration_s = 0.0
         self.last_observed_rate_hz = 0.0
         self.ensure_sequence_controls()
+        self._classic_probe_bag_key = None
         if not self.is_passive_task():
             if self.braincodec_sequence_loaded and self.trial_stimulus_sequence:
                 self.trial_stimulus_index = 0
@@ -2245,6 +2252,8 @@ class BehaviorAcquisitionApp(tk.Tk):
             else:
                 sound_ids = list(self.sound_sequence)
                 sound_ids.extend(stimulus.get('sound_id', 0) for stimulus in self.trial_stimulus_sequence)
+                if any(stimulus["trial_type"] == "Test/Probe noGo" for stimulus in self.trial_stimulus_sequence):
+                    sound_ids.extend(self._classic_probe_bag_key[1])
             self.session_history.start(self.user_name.get(), self.mouse_id.get(),
                                        self.project_name.get(), self.simulation_mode.get(), sound_ids=sound_ids)
         except Exception as exc:
@@ -2830,7 +2839,12 @@ class BehaviorAcquisitionApp(tk.Tk):
             "NoGoWeight": sequence_weights[1] if len(sequence_weights) > 1 else "",
             "ClassicTestProbability": self.classic_test_probability.get(),
             "ClassicProbeSoundIds": self.classic_probe_sound_ids.get(),
-            "BlankWeight": sequence_weights[2] if self.is_dmts_task() and len(sequence_weights) > 2 else "0",
+            "BlankWeight": (
+                sequence_weights[2] if self.is_dmts_task() and len(sequence_weights) > 2
+                else self.classic_blank_weight.get() if not (
+                    self.is_dmts_task() or self.is_lever_task() or self.is_tac_family_task() or self.is_passive_task()
+                ) else "0"
+            ),
             "GoSoundId": self.lever_go_sound_id.get() if self.is_lever_task() else (sequence_values[0] if len(sequence_values) > 0 else ""),
             "StartSeq": self.lever_go_sound_id.get(),
             "EndSeq": (self.lever_go_sound_id.get() if self.sound_sequence_mode.get() == "Single cell"
@@ -4705,6 +4719,8 @@ class BehaviorAcquisitionApp(tk.Tk):
             row["CR"] = int(total_s < hit_threshold_s)
             row["FA"] = int(total_s >= hit_threshold_s)
             row["ResultType"] = "CR" if row["CR"] else "FA"
+        elif row["TrialType"].endswith("BLANK"):
+            row.update(HIT=0, MISS=0, CR=0, FA=0, ResultType="BLANK")
         self.apply_trial_timeout(row, trial_end_s)
         self.set_trial_end_time(row, trial_end_s)
         self.write_trial_log()
@@ -4740,6 +4756,8 @@ class BehaviorAcquisitionApp(tk.Tk):
             row["CR"] = int(lick_count < min_lick_count)
             row["FA"] = int(lick_count >= min_lick_count)
             row["ResultType"] = "CR" if row["CR"] else "FA"
+        elif row["TrialType"].endswith("BLANK"):
+            row.update(HIT=0, MISS=0, CR=0, FA=0, ResultType="BLANK")
         self.apply_trial_timeout(row, trial_end_s)
         self.set_trial_end_time(row, trial_end_s)
         self.write_trial_log()
@@ -5563,26 +5581,35 @@ class BehaviorAcquisitionApp(tk.Tk):
             except Exception:
                 seed = seed_text
             rng = random.Random(seed)
-        test_probability = 0.0
-        if hasattr(self, "classic_test_probability") and not (
+        is_classic = not (
             self.is_dmts_task() or self.is_lever_task() or self.is_tac_family_task() or self.is_passive_task()
-        ) and getattr(self, "_smart_gonogo_phase", "idle") == "idle":
+        )
+        blank_setting = self.__dict__.get("classic_blank_weight")
+        blank_weight = self.parse_float(blank_setting, 0) if is_classic and blank_setting is not None else 0
+        if blank_weight > 0:
+            values.append(0)
+            weights.append(blank_weight)
+        test_probability = 0.0
+        if is_classic and hasattr(self, "classic_test_probability") and getattr(self, "_smart_gonogo_phase", "idle") == "idle":
             test_probability = self.parse_float(self.classic_test_probability, 0)
         self.sound_sequence = rng.choices(values, weights=weights, k=length)
         if test_probability > 0 and len(values) >= 2:
             probe_text = self.classic_probe_sound_ids.get().strip()
-            probe_ids = list(dict.fromkeys(map(int, numbers(probe_text, integer=True)))) if probe_text else [values[1]]
+            probe_ids = tuple(sorted(set(map(int, numbers(probe_text, integer=True))))) if probe_text else (values[1],)
+            bag_key = (seed_text, probe_ids)
+            if bag_key != getattr(self, "_classic_probe_bag_key", None):
+                self._classic_probe_bag_key = bag_key
+                self._classic_probe_rng = random.Random(f"probe:{seed_text}" if seed_text else None)
+                self._classic_probe_bag = self.shuffled_classic_probe_bag()
             conditions = [self.classify_trial_sound(sound_id) for sound_id in self.sound_sequence]
             probe_slots = [code == 2 and rng.random() < test_probability for code, _ in conditions]
             for index, (sound_id, is_probe) in enumerate(zip(self.sound_sequence, probe_slots)):
                 code, label = conditions[index]
                 if is_probe:
-                    sound_id = rng.choice(probe_ids)
                     code, label = 2, "Test/Probe noGo"
                 stimulus = self.make_trial_stimulus(sound_id=sound_id)
                 stimulus.update(trial_type_id=code, trial_type=label)
                 self.trial_stimulus_sequence.append(stimulus)
-                self.sound_sequence[index] = sound_id
         self.sound_sequence_index = 0
         if self.is_dmts_task():
             self._sequence_dmts_modality_probabilities = tuple(probabilities)
@@ -5638,10 +5665,11 @@ class BehaviorAcquisitionApp(tk.Tk):
         if self.trial_stimulus_sequence:
             self.sequence_index_var.set(str(self.trial_stimulus_index + 1))
             stimulus = self.trial_stimulus_sequence[self.trial_stimulus_index]
+            sound_id = self._classic_probe_bag[-1] if stimulus["trial_type"] == "Test/Probe noGo" else stimulus["sound_id"]
             self.sequence_next_var.set(
-                f"L{stimulus['light_code']} S{stimulus['sound_id']} {stimulus['trial_type']}"
+                f"L{stimulus['light_code']} S{sound_id} {stimulus['trial_type']}"
             )
-            self.sound_id.set(str(stimulus["sound_id"]))
+            self.sound_id.set(str(sound_id))
             return
         if not self.sound_sequence:
             self.sequence_index_var.set("0")
@@ -5656,9 +5684,18 @@ class BehaviorAcquisitionApp(tk.Tk):
             self.sequence_next_var.set(str(next_id))
             self.sound_id.set(str(next_id))
 
+    def shuffled_classic_probe_bag(self):
+        sound_ids = list(self._classic_probe_bag_key[1])
+        self._classic_probe_rng.shuffle(sound_ids)
+        return tuple(sound_ids)
+
     def consume_next_trial_stimulus(self):
         if self.trial_stimulus_sequence:
             stimulus = self.trial_stimulus_sequence[self.trial_stimulus_index]
+            if stimulus["trial_type"] == "Test/Probe noGo":
+                bag = self._classic_probe_bag
+                stimulus = dict(stimulus, sound_id=bag[-1])
+                self._classic_probe_bag = bag[:-1] or self.shuffled_classic_probe_bag()
             self.current_trial_stimulus = stimulus
             self.trial_stimulus_index += 1
             self.light_sequence_index = self.trial_stimulus_index

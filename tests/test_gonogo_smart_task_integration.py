@@ -50,19 +50,20 @@ def harness(overview=True):
     app = SimpleNamespace(smart_task=Var(True), smart_nogo_emphasis_trials=Var('25'),
         active_trial_index=None, is_dmts_task=lambda: False, is_lever_task=lambda: False,
         is_tac_family_task=lambda: False, is_tac_task=lambda: False,
-        is_tac_pretraining_task=lambda: False,
+        is_tac_pretraining_task=lambda: False, is_passive_task=lambda: False,
         sequence_weights=Var('0.5 0.5'), sequence_values=Var('3 15'),
         sequence_length=Var('300'), random_seed=Var('42'),
         sequence_index_var=Var('0'), sequence_next_var=Var('3'), sound_id=Var('3'),
         max_trials=Var('0'), trial_index=20, sound_sequence=[3, 15], sound_sequence_index=0,
         trial_stimulus_sequence=[], trial_stimulus_index=0, play_sound_on_crossing=Var(True),
         ensure_sequence_controls=Mock(), parse_int=lambda var, default: int(var.get()),
+        parse_float=lambda var, default: float(var.get()), classic_blank_weight=Var('0'),
         trial_rows=[row('1 GO', 'HIT', i+1) for i in range(10)]
                    + [row('2 noGo', 'FA', i+11) for i in range(10)],
         plot_queue=queue.Queue(), dict_across_trials={},
         results_canvas=StrictCanvas() if overview else None,
         results_window=SimpleNamespace(winfo_exists=lambda: overview),
-        update_hit_performance_background=Mock(), update_health_readouts=Mock(),
+        update_hit_performance_background=Mock(), update_health_readouts=Mock(), update_probe_results=Mock(),
         log=Mock(), set_status=Mock(), after=Mock())
     for name in NAMES:
         setattr(app, name, MethodType(METHODS[name], app))
@@ -70,6 +71,16 @@ def harness(overview=True):
 
 
 class SmartTaskIntegrationTests(unittest.TestCase):
+    def test_classic_blank_weight_adds_a_third_trial_type(self):
+        app = harness()
+        app.classic_blank_weight.set('0.25')
+        app.generate_sequence(log=False)
+        self.assertEqual(set(app.sound_sequence), {0, 3, 15})
+        self.assertEqual(set(app.get_upcoming_gonogo_trials(300)), {'GO', 'NoGo', 'Blank'})
+        app.classic_blank_weight.set('0')
+        app.generate_sequence(log=False)
+        self.assertEqual(set(app.sound_sequence), {3, 15})
+
     def test_worker_transition_queues_overview_refresh_for_gui_thread(self):
         app = harness()
         errors = []

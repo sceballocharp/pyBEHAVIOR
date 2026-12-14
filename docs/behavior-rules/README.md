@@ -74,6 +74,10 @@ Use these fields for behavioral outcome. Reward delivery is related but not iden
 
 ## Classic Go/No-Go
 
+Set **Blank weight (silent)** in **Closed Loop Sequence** to add sound ID `0` alongside GO and NoGo. It is a relative weight. For example, GO/NoGo weights of `0.5 0.5` and a blank weight of `0.25` give an expected mix of 40% GO, 40% NoGo, and 20% blank. Use **ReGenerate Sequence** to apply edits during a session. The protocol key is `BlankWeight`, with a default of `0` for older protocols.
+
+Blanks follow the usual trigger, response-window, and ITI timing. They log licks or fork occupancy and finish with `ResultType=BLANK`. They do not trigger reward or a false-alarm timeout, and are excluded from HIT and CR rates. The blank weight applies to locally generated sound sequences. Braincodec supplies its own trial types.
+
 Task identifier:
 
 ```text
@@ -135,7 +139,7 @@ For no-go trials, reaching `Minlickcount` is FA; otherwise CR.
 
 The sequence uses GO and NO-GO weights first. **NO-GO Probe Prob.** gives the chance that a selected NO-GO trial becomes a Test/Probe trial. The regular NO-GO share is 1 minus that probability. `ClassicTestProbability` defaults to 0, including for older protocols. With 50% NO-GO and a 20% probe setting, probes make up 10% of all trials in expectation.
 
-Each generated Test/Probe trial draws a sound uniformly from the distinct IDs in **Probe Trials IDs** (`ClassicProbeSoundIds`). Enter positive integer IDs separated by spaces, commas, or semicolons. A blank list uses the NO-GO sound. Probes score as NO-GO in both trigger modes. A qualifying response is FA and a response below criterion is CR. Both outcomes use the ordinary ITI, with no reward or punishment. The trial log marks probes as `2 Test/Probe noGo`, and NWB keeps trial type code 2 with a separate `is_test_probe` flag. SmartTask uses regular trials for its rates and block lengths. During NO-GO emphasis and the protected balanced block, effective NO-GO Reg/Test probabilities are 1/0. The configured split applies again when SmartTask returns to monitoring or is disabled.
+Probe trials play each distinct ID in **Probe Trials IDs** (`ClassicProbeSoundIds`) once per shuffled round. The round advances when a probe trial starts and resumes after a SmartTask pause. A new session or a change to the pool or random seed starts a fresh round. Enter positive integer IDs separated by spaces, commas, or semicolons. A blank list uses the NO-GO sound. Probes score as NO-GO in both trigger modes. A qualifying response is FA and a response below criterion is CR. Both outcomes use the ordinary ITI, with no reward or punishment. The trial log marks probes as `2 Test/Probe noGo`, and NWB keeps trial type code 2 with a separate `is_test_probe` flag. SmartTask uses regular trials for its rates and block lengths. During NO-GO emphasis and the protected balanced block, effective NO-GO Reg/Test probabilities are 1/0. The configured split applies again when SmartTask returns to monitoring or is disabled.
 
 ### Reward Rules
 

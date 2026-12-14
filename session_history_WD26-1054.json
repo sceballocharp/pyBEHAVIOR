@@ -3405,5 +3405,146 @@
       "fa_noise_repeats": 3,
       "nonmatch_only_sounds": false
     }
+  },
+  {
+    "session_id": "66b3bfe8-1ecd-41d7-a3ab-64d28276b38b",
+    "user": "Stella",
+    "animal_id": "6056",
+    "project": "FM_gonogo_PTs_Go_NoGo",
+    "sound_ids": [
+      1,
+      16
+    ],
+    "started_at": "2026-12-11T15:38:29+01:00",
+    "stopped_at": "2026-12-11T16:34:44+01:00",
+    "status": "stopped",
+    "simulation": false,
+    "trials": 400,
+    "rewards": 175,
+    "weights": {
+      "sequence_values": "1 16",
+      "sequence_weights": "0.5 0.5",
+      "smart_nogo_emphasis_trials": 25
+    }
+  },
+  {
+    "session_id": "64df5495-aa00-4608-9849-084bf0170f25",
+    "user": "Stella",
+    "animal_id": "6065",
+    "project": "FM_gonogo_PTs_Go_NoGo",
+    "sound_ids": [
+      1,
+      16
+    ],
+    "started_at": "2026-12-11T17:19:32+01:00",
+    "stopped_at": "2026-12-11T18:13:13+01:00",
+    "status": "stopped",
+    "simulation": false,
+    "trials": 250,
+    "rewards": 116,
+    "weights": {
+      "sequence_values": "1 16",
+      "sequence_weights": "0.5 0.5",
+      "smart_nogo_emphasis_trials": 25
+    }
+  },
+  {
+    "session_id": "1ac73673-5e38-43de-8384-005ed95b9822",
+    "user": "Stella",
+    "animal_id": "6056",
+    "project": "FM_gonogo_PTs_Go_NoGo",
+    "sound_ids": [
+      1,
+      16
+    ],
+    "started_at": "2026-12-12T17:58:25+01:00",
+    "stopped_at": "2026-12-12T19:24:09+01:00",
+    "status": "stopped",
+    "simulation": false,
+    "trials": 400,
+    "rewards": 178,
+    "weights": {
+      "sequence_values": "1 16",
+      "sequence_weights": "0.5 0.5",
+      "smart_nogo_emphasis_trials": 25
+    }
+  },
+  {
+    "session_id": "e166c956-ba03-49e2-b22b-8d4e37cc06fd",
+    "user": "Stella",
+    "animal_id": "6065",
+    "project": "FM_gonogo_PTs_Go_NoGo",
+    "sound_ids": [
+      1,
+      16
+    ],
+    "started_at": "2026-12-12T19:50:39+01:00",
+    "stopped_at": "2026-12-12T20:50:07+01:00",
+    "status": "stopped",
+    "simulation": false,
+    "trials": 368,
+    "rewards": 169,
+    "weights": {
+      "sequence_values": "1 16",
+      "sequence_weights": "0.5 0.5",
+      "smart_nogo_emphasis_trials": 25
+    }
+  },
+  {
+    "session_id": "25707493-a63c-4d73-98d4-71c7fb491929",
+    "user": "Sebastian",
+    "animal_id": "5260",
+    "project": "GoNoGo_FM_Amel_v2",
+    "sound_ids": [
+      1,
+      16
+    ],
+    "started_at": "2026-12-14T09:35:26+01:00",
+    "stopped_at": "2026-12-14T09:35:56+01:00",
+    "status": "stopped",
+    "simulation": false,
+    "trials": 4,
+    "rewards": 4,
+    "weights": {
+      "sequence_values": "1 16",
+      "sequence_weights": "0.9 0.1",
+      "smart_nogo_emphasis_trials": 25
+    }
+  },
+  {
+    "session_id": "f338ad9b-faf6-4839-91e2-0e7010dadc79",
+    "user": "Sebastian",
+    "animal_id": "5260",
+    "project": "GoNoGo_FM_Amel_v2",
+    "sound_ids": [
+      1
+    ],
+    "started_at": "2026-12-14T09:36:10+01:00",
+    "stopped_at": "2026-12-14T09:50:45+01:00",
+    "status": "stopped",
+    "simulation": false,
+    "trials": 100,
+    "rewards": 89,
+    "weights": {
+      "sequence_values": "1 16",
+      "sequence_weights": "1 0",
+      "smart_nogo_emphasis_trials": 25
+    }
+  },
+  {
+    "session_id": "9fe869ed-c7a6-4c77-90de-cbe8474e9a52",
+    "user": "Sebastian",
+    "animal_id": "5260",
+    "project": "GoNoGo_FM_Amel_v2",
+    "sound_ids": [
+      1,
+      16
+    ],
+    "started_at": "2026-12-14T09:50:56+01:00",
+    "stopped_at": null,
+    "status": "running",
+    "simulation": false,
+    "trials": 0,
+    "rewards": 0
   }
 ]

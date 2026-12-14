@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import Mock, mock_open, patch
 
 from protocol_generator import PASSIVE_KEYS
+from gui_validation import validate_setting
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -21,7 +22,8 @@ def load_methods(filename, names):
     tree = ast.parse(source)
     nodes = [node for node in ast.walk(tree)
              if isinstance(node, ast.FunctionDef) and node.name in names]
-    namespace = {"os": os, "math": math, "APP_DIR": str(ROOT), "PASSIVE_KEYS": PASSIVE_KEYS}
+    namespace = {"os": os, "math": math, "APP_DIR": str(ROOT), "PASSIVE_KEYS": PASSIVE_KEYS,
+                 "validate_setting": validate_setting}
     exec(compile(ast.Module(body=nodes, type_ignores=[]), filename, "exec"), namespace)
     return namespace
 

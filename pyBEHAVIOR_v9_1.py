@@ -70,7 +70,8 @@ class BehaviorAcquisitionAppV91(BehaviorAcquisitionApp):
             visible = self.is_dmts_task() and not self.is_lick_trigger()
         row, col = self._task_pair_positions.get(widgets, (row, col))
         if widgets in (self.dmts_sound_ids_widgets, self.classic_probe_sound_ids_widgets,
-                       self.sequence_values_widgets, self.classic_test_probability_widgets):
+                       self.sequence_values_widgets, self.classic_test_probability_widgets,
+                       self.classic_blank_weight_widgets):
             super().set_widget_pair_visible(widgets, visible, row, col)
             return
         super().set_widget_pair_visible(widgets, True, row, col)

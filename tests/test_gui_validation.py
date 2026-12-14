@@ -162,6 +162,10 @@ class EntryBindingTests(unittest.TestCase):
                               ensure_sequence_controls=Mock(), update_sequence_display=Mock(),
                               update_task_parameter_visibility=Mock(), update_trial_duration=Mock(), log=Mock(),
                               parse_int=lambda var, default: int(var.get()),
+                              parse_float=lambda var, default: float(var.get()),
+                              classic_test_probability=tk.StringVar(self.interpreter, '0'),
+                              classic_probe_sound_ids=tk.StringVar(self.interpreter, ''),
+                              classic_blank_weight=tk.StringVar(self.interpreter, '0'),
                               sequence_length=tk.StringVar(self.interpreter, '100'),
                               random_seed=tk.StringVar(self.interpreter, '0'))
         for name, value in [('sequence_values', '1 10'), ('sequence_weights', '0.5 0.5'),
@@ -197,6 +201,12 @@ class EntryBindingTests(unittest.TestCase):
         self.assertEqual(self.manager.fields['sequence_weights'].draft.get(), '0.5 0.5')
         self.assertFalse(app._importing_protocol)
         self.assertFalse(self.manager.updating)
+        app.apply_imported_parameters({**params, 'BlankWeight': '0.5'})
+        self.assertEqual(app.classic_blank_weight.get(), '0.5')
+        self.assertEqual(set(app.sound_sequence), {0, 1, 15})
+        app.apply_imported_parameters(params)
+        self.assertEqual(app.classic_blank_weight.get(), '0')
+        self.assertEqual(set(app.sound_sequence), {1, 15})
         previous = list(app.sound_sequence)
         for invalid in ({'NoGoSoundId': 'oops'}, {'GoWeight': '0', 'NoGoWeight': '0'}):
             with self.assertRaises(ValueError):
