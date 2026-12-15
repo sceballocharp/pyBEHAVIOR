@@ -3551,5 +3551,215 @@
       "sequence_weights": "0.65 0.45",
       "smart_nogo_emphasis_trials": 25
     }
+  },
+  {
+    "session_id": "6c40d24a-00f3-449b-a987-1a59187baaea",
+    "user": "Sebastian",
+    "animal_id": "1242",
+    "project": "DMTS_full_notRandom",
+    "sound_ids": [
+      1,
+      16
+    ],
+    "started_at": "2026-12-14T10:25:34+01:00",
+    "stopped_at": "2026-12-14T11:15:06+01:00",
+    "status": "stopped",
+    "simulation": false,
+    "trials": 255,
+    "rewards": 176,
+    "weights": {
+      "sequence_values": "1 2 0",
+      "sequence_weights": "0.5 0.5 0.0",
+      "smart_nogo_emphasis_trials": 25,
+      "sound_light_probabilities": "1 0",
+      "fa_noise_file": "C:\\Users\\BEHAVIOR_102\\Documents\\GitHub\\pyBEHAVIOR\\Sounds\\Punishment\\white_noise.wav",
+      "fa_noise_enabled": true,
+      "fa_noise_level_multiplier": 0.75,
+      "fa_noise_repeats": 3,
+      "nonmatch_only_sounds": false
+    }
+  },
+  {
+    "session_id": "7e1a6584-50bd-47f7-af40-ef731865ba11",
+    "user": "Manon",
+    "animal_id": "1218",
+    "project": "DMTS_MatchOnly_notRandom",
+    "sound_ids": [
+      1,
+      16
+    ],
+    "started_at": "2026-12-14T11:42:08+01:00",
+    "stopped_at": "2026-12-14T12:00:49+01:00",
+    "status": "stopped",
+    "simulation": false,
+    "trials": 108,
+    "rewards": 102,
+    "weights": {
+      "sequence_values": "1 2 0",
+      "sequence_weights": "0.9 0.0 0.1",
+      "smart_nogo_emphasis_trials": 25,
+      "sound_light_probabilities": "1 0",
+      "fa_noise_file": "C:\\Users\\Behavior_102\\Documents\\GitHub\\pyBEHAVIOR\\Sounds\\Punishment\\white_noise.wav",
+      "fa_noise_enabled": true,
+      "fa_noise_level_multiplier": 0.75,
+      "fa_noise_repeats": 3,
+      "nonmatch_only_sounds": false
+    }
+  },
+  {
+    "session_id": "2e0209f1-4edf-422e-adbf-85a11556f08c",
+    "user": "Stella",
+    "animal_id": "99",
+    "project": "FM_gonogo_PTs_Go_NoGo",
+    "sound_ids": [
+      1,
+      16
+    ],
+    "started_at": "2026-12-14T12:42:54+01:00",
+    "stopped_at": "2026-12-14T12:43:31+01:00",
+    "status": "stopped",
+    "simulation": false,
+    "trials": 0,
+    "rewards": 0,
+    "weights": {
+      "sequence_values": "1 16",
+      "sequence_weights": "0.5 0.5",
+      "smart_nogo_emphasis_trials": 25
+    }
+  },
+  {
+    "session_id": "144efa4e-a946-4b02-b4cf-8db27cf26dd9",
+    "user": "Stella",
+    "animal_id": "6056",
+    "project": "FM_gonogo_PTs_Go_NoGo",
+    "sound_ids": [
+      1,
+      16
+    ],
+    "started_at": "2026-12-14T12:43:45+01:00",
+    "stopped_at": "2026-12-14T12:44:00+01:00",
+    "status": "stopped",
+    "simulation": false,
+    "trials": 0,
+    "rewards": 0,
+    "weights": {
+      "sequence_values": "1 16",
+      "sequence_weights": "0.5 0.5",
+      "smart_nogo_emphasis_trials": 25
+    }
+  },
+  {
+    "session_id": "2fa995e0-e01b-4f1f-a4f2-1d3f168db5cf",
+    "user": "Stella",
+    "animal_id": "6056",
+    "project": "FM_gonogo_withWN_PTs_Go_NoGo",
+    "sound_ids": [
+      1,
+      16
+    ],
+    "started_at": "2026-12-14T16:49:45+01:00",
+    "stopped_at": "2026-12-14T16:55:13+01:00",
+    "status": "stopped",
+    "simulation": false,
+    "trials": 38,
+    "rewards": 14,
+    "weights": {
+      "sequence_values": "1 16",
+      "sequence_weights": "0.5 0.5",
+      "smart_nogo_emphasis_trials": 25
+    }
+  },
+  {
+    "session_id": "9b804a37-414f-4cea-b129-01f37fcf54ab",
+    "user": "Sebastian",
+    "animal_id": "5260",
+    "project": "GoNoGo_FM_Amel_v2",
+    "sound_ids": [
+      1
+    ],
+    "started_at": "2026-12-15T10:13:21+01:00",
+    "stopped_at": "2026-12-15T10:18:32+01:00",
+    "status": "stopped",
+    "simulation": false,
+    "trials": 31,
+    "rewards": 23,
+    "weights": {
+      "sequence_values": "1 16",
+      "sequence_weights": "1 0",
+      "smart_nogo_emphasis_trials": 25
+    }
+  },
+  {
+    "session_id": "c1cda74b-1137-411b-b43a-ba5a165eb1b2",
+    "user": "Sebastian",
+    "animal_id": "5260",
+    "project": "GoNoGo_FM_Amel_v2",
+    "sound_ids": [
+      1,
+      16
+    ],
+    "started_at": "2026-12-15T10:18:44+01:00",
+    "stopped_at": "2026-12-15T11:10:13+01:00",
+    "status": "stopped",
+    "simulation": false,
+    "trials": 247,
+    "rewards": 125,
+    "weights": {
+      "sequence_values": "1 16",
+      "sequence_weights": "0.55 0.45",
+      "smart_nogo_emphasis_trials": 25
+    }
+  },
+  {
+    "session_id": "4a53e44c-8f67-4629-81d1-99a7795f7527",
+    "user": "Sebastian",
+    "animal_id": "1242",
+    "project": "DMTS_full_notRandom",
+    "sound_ids": [
+      1,
+      16
+    ],
+    "started_at": "2026-12-15T11:19:13+01:00",
+    "stopped_at": "2026-12-15T11:58:53+01:00",
+    "status": "stopped",
+    "simulation": false,
+    "trials": 211,
+    "rewards": 152,
+    "weights": {
+      "sequence_values": "1 2 0",
+      "sequence_weights": "0.6 0.4 0.0",
+      "smart_nogo_emphasis_trials": 25,
+      "sound_light_probabilities": "1 0",
+      "fa_noise_file": "C:\\Users\\BEHAVIOR_102\\Documents\\GitHub\\pyBEHAVIOR\\Sounds\\Punishment\\white_noise.wav",
+      "fa_noise_enabled": true,
+      "fa_noise_level_multiplier": 0.75,
+      "fa_noise_repeats": 3,
+      "nonmatch_only_sounds": false
+    }
+  },
+  {
+    "session_id": "bfb4f514-a1fe-484f-b933-60aadc65374d",
+    "user": "Stella",
+    "animal_id": "6056",
+    "project": "FM_gonogo_withWN_PTs_Go_NoGo",
+    "sound_ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "started_at": "2026-12-15T13:57:54+01:00",
+    "stopped_at": "2026-12-15T13:58:39+01:00",
+    "status": "stopped",
+    "simulation": false,
+    "trials": 4,
+    "rewards": 0,
+    "weights": {
+      "sequence_values": "1 4",
+      "sequence_weights": "0.5 0.5",
+      "smart_nogo_emphasis_trials": 25
+    }
   }
 ]

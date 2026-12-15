@@ -631,8 +631,8 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.lever_release_debounce_widgets = self._entry(trial, 2, "Release debounce s", self.lever_release_debounce_s, width=6, row=8)
         self.lever_release_check = ttk.Checkbutton(trial, text="Require release + bonus", variable=self.lever_require_release, command=lambda: self.select_lever_release_mode("bonus"))
         self.lever_window_check = ttk.Checkbutton(trial, text="Require release within window", variable=self.lever_req_rel_window, command=lambda: self.select_lever_release_mode("window"))
-        self.classic_go_sound_widgets = self._entry(trial, 0, "GO Sound ID", self.classic_go_sound_id, width=6, row=7)
-        self.classic_nogo_sound_widgets = self._entry(trial, 2, "NoGo Sound ID", self.classic_nogo_sound_id, width=6, row=7)
+        self.classic_go_sound_widgets = self._entry(trial, 0, "GO Sound IDs", self.classic_go_sound_id, width=12, row=7)
+        self.classic_nogo_sound_widgets = self._entry(trial, 2, "NoGo Sound IDs", self.classic_nogo_sound_id, width=12, row=7)
         self.sample_sound_widgets = self._entry(trial, 0, "Sample Sound ID", self.sample_sound_id, width=6, row=10)
         self.test_sound_widgets = self._entry(trial, 2, "Test Sound ID", self.test_sound_id, width=6, row=10)
         self.dmts_fork_grace_widgets = self._entry(trial, 0, "Fork grace s", self.dmts_fork_grace_s, width=6, row=11)
@@ -1065,21 +1065,24 @@ class BehaviorAcquisitionApp(tk.Tk):
         return label_widget, entry_widget
 
     def sync_classic_sound_ids(self, from_fields=False):
+        from gui_validation import numbers
+
         if self.__dict__.get('_importing_protocol', False) or getattr(self, '_syncing_classic_sound_ids', False):
             return
         if self.is_lever_task() or self.is_dmts_task() or self.is_tac_family_task() or self.is_passive_task():
             return
         self._syncing_classic_sound_ids = True
         try:
+            fields = (self.classic_go_sound_id, self.classic_nogo_sound_id)
+            values = self.sequence_values.get().split()
             if from_fields:
-                fields = [self.classic_go_sound_id.get().strip(), self.classic_nogo_sound_id.get().strip()]
-                if all(value.isdigit() for value in fields):
-                    values = self.sequence_values.get().split()
-                    self.sequence_values.set(' '.join(fields + values[2:]))
+                first_ids = [str(int(numbers(field.get(), integer=True)[0])) for field in fields]
+                self.sequence_values.set(' '.join(first_ids + values[2:]))
             else:
-                values = self.sequence_values.get().split()
-                self.classic_go_sound_id.set(values[0] if values else '1')
-                self.classic_nogo_sound_id.set(values[1] if len(values) > 1 else '10')
+                for index, (field, default) in enumerate(zip(fields, ('1', '10'))):
+                    value = values[index] if index < len(values) else default
+                    if int(numbers(field.get(), integer=True)[0]) != int(value):
+                        field.set(value)
         finally:
             self._syncing_classic_sound_ids = False
 
@@ -1597,9 +1600,24 @@ class BehaviorAcquisitionApp(tk.Tk):
         # settings before touching the GUI, then suppress linked callbacks until
         # all imported fields and generated sequence agree.
         import math
+        from gui_validation import numbers, validate_setting
         from passive_sound import PLAYBACK_MODES, protocol_playback_mode
 
         task_type = str(params.get("TaskType", "")).strip().lower()
+        classic_import = task_type in {"classicgonogo", "gonogo", "go/nogo", "go nogo"} or (
+            not task_type and not (self.is_lever_task() or self.is_passive_task()
+                                   or self.is_dmts_task() or self.is_tac_family_task())
+        )
+        classic_sound_lists = {}
+        if classic_import:
+            for key, field in (("GoSoundId", "classic_go_sound_id"), ("NoGoSoundId", "classic_nogo_sound_id")):
+                pool = params.get(key + "s", params.get(key))
+                if pool is not None:
+                    classic_sound_lists[field] = pool
+            for field, pool in classic_sound_lists.items():
+                error = validate_setting(field, pool, classic_sound_lists)
+                if error:
+                    raise ValueError(error)
         if task_type in {"lever", "passive"}:
             playback_mode = protocol_playback_mode(params, passive=task_type == "passive")
             if playback_mode not in PLAYBACK_MODES:
@@ -1607,6 +1625,8 @@ class BehaviorAcquisitionApp(tk.Tk):
         for key in ('GoSoundId', 'NoGoSoundId', 'GoWeight', 'NoGoWeight', 'BlankWeight', 'SmartTaskNoGoEmphasisTrials',
                     'DMTSFANoiseLevelMultiplier', 'PassiveSoundGap_s', 'ClassicTestProbability'):
             if key not in params:
+                continue
+            if classic_import and key in {"GoSoundId", "NoGoSoundId"}:
                 continue
             try:
                 value = float(params[key])
@@ -1738,7 +1758,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             }
             applied = 0
             for key, var in mapping.items():
-                if key in params:
+                if key in params and not (classic_import and key == "GoSoundId"):
                     var.set(params[key])
                     applied += 1
             if "Sound_filename" in params:
@@ -1748,7 +1768,16 @@ class BehaviorAcquisitionApp(tk.Tk):
             self.update_task_parameter_visibility()
 
             sequence_changed = False
-            if "GoSoundId" in params or "NoGoSoundId" in params:
+            if classic_sound_lists:
+                for field, pool in classic_sound_lists.items():
+                    getattr(self, field).set(pool)
+                first_ids = [str(int(numbers(field.get(), integer=True)[0]))
+                             for field in (self.classic_go_sound_id, self.classic_nogo_sound_id)]
+                self.sequence_values.set(" ".join(first_ids))
+                self.sound_id.set(first_ids[0])
+                applied += len(classic_sound_lists)
+                sequence_changed = True
+            elif "GoSoundId" in params or "NoGoSoundId" in params:
                 go_id = params.get("GoSoundId", self.sequence_values.get().split()[0] if self.sequence_values.get().split() else "1")
                 no_go_id = params.get("NoGoSoundId", "10")
                 self.sequence_values.set(f"{go_id} {no_go_id}")
@@ -2071,6 +2100,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         self.last_observed_rate_hz = 0.0
         self.ensure_sequence_controls()
         self._classic_probe_bag_key = None
+        self._classic_regular_sound_bags = {}
         if not self.is_passive_task():
             if self.braincodec_sequence_loaded and self.trial_stimulus_sequence:
                 self.trial_stimulus_index = 0
@@ -2252,6 +2282,8 @@ class BehaviorAcquisitionApp(tk.Tk):
             else:
                 sound_ids = list(self.sound_sequence)
                 sound_ids.extend(stimulus.get('sound_id', 0) for stimulus in self.trial_stimulus_sequence)
+                for bag_key, _, _ in getattr(self, "_classic_regular_sound_bags", {}).values():
+                    sound_ids.extend(bag_key[1])
                 if any(stimulus["trial_type"] == "Test/Probe noGo" for stimulus in self.trial_stimulus_sequence):
                     sound_ids.extend(self._classic_probe_bag_key[1])
             self.session_history.start(self.user_name.get(), self.mouse_id.get(),
@@ -2856,6 +2888,8 @@ class BehaviorAcquisitionApp(tk.Tk):
             "LeverTestWeight": self.lever_test_weight.get(),
             "LeverRewardTestTrials": int(self.lever_reward_test_trials.get()),
             "NoGoSoundId": sequence_values[1] if len(sequence_values) > 1 else "",
+            "GoSoundIds": self.classic_go_sound_id.get(),
+            "NoGoSoundIds": self.classic_nogo_sound_id.get(),
             "SoundLevel": self.sound_level.get(),
             "RandomSeed": self.random_seed.get(),
             "ITI_s": self.iti_s.get(),
@@ -2956,6 +2990,8 @@ class BehaviorAcquisitionApp(tk.Tk):
             "LeverTestWeight",
             "LeverRewardTestTrials",
             "NoGoSoundId",
+            "GoSoundIds",
+            "NoGoSoundIds",
             "SampleSoundId",
             "TestSoundId",
             "DMTSRandomMatchTrials",
@@ -5542,6 +5578,8 @@ class BehaviorAcquisitionApp(tk.Tk):
                     lock.release()
 
     def generate_sequence(self, log=True, apply_modality=True):
+        from gui_validation import numbers
+
         self.ensure_sequence_controls()
         if self.is_dmts_task():
             try:
@@ -5593,6 +5631,21 @@ class BehaviorAcquisitionApp(tk.Tk):
         if is_classic and hasattr(self, "classic_test_probability") and getattr(self, "_smart_gonogo_phase", "idle") == "idle":
             test_probability = self.parse_float(self.classic_test_probability, 0)
         self.sound_sequence = rng.choices(values, weights=weights, k=length)
+        regular_labels = set()
+        if is_classic and hasattr(self, "classic_go_sound_id"):
+            bags = self.__dict__.setdefault("_classic_regular_sound_bags", {})
+            for label, field in (("GO", self.classic_go_sound_id), ("noGo", self.classic_nogo_sound_id)):
+                pool = tuple(sorted(set(map(int, numbers(field.get(), integer=True)))))
+                if len(pool) == 1:
+                    bags.pop(label, None)
+                    continue
+                regular_labels.add(label)
+                key = (seed_text, pool)
+                if label not in bags or bags[label][0] != key:
+                    bag_rng = random.Random(f"{label}:{seed_text}" if seed_text else None)
+                    shuffled = list(pool)
+                    bag_rng.shuffle(shuffled)
+                    bags[label] = (key, bag_rng, tuple(shuffled))
         if test_probability > 0 and len(values) >= 2:
             probe_text = self.classic_probe_sound_ids.get().strip()
             probe_ids = tuple(sorted(set(map(int, numbers(probe_text, integer=True))))) if probe_text else (values[1],)
@@ -5601,14 +5654,15 @@ class BehaviorAcquisitionApp(tk.Tk):
                 self._classic_probe_bag_key = bag_key
                 self._classic_probe_rng = random.Random(f"probe:{seed_text}" if seed_text else None)
                 self._classic_probe_bag = self.shuffled_classic_probe_bag()
+        if regular_labels or (test_probability > 0 and len(values) >= 2):
             conditions = [self.classify_trial_sound(sound_id) for sound_id in self.sound_sequence]
-            probe_slots = [code == 2 and rng.random() < test_probability for code, _ in conditions]
-            for index, (sound_id, is_probe) in enumerate(zip(self.sound_sequence, probe_slots)):
-                code, label = conditions[index]
-                if is_probe:
+            for sound_id, (code, label) in zip(self.sound_sequence, conditions):
+                if code == 2 and test_probability > 0 and rng.random() < test_probability:
                     code, label = 2, "Test/Probe noGo"
                 stimulus = self.make_trial_stimulus(sound_id=sound_id)
                 stimulus.update(trial_type_id=code, trial_type=label)
+                if label in regular_labels:
+                    stimulus["regular_sound_bag"] = label
                 self.trial_stimulus_sequence.append(stimulus)
         self.sound_sequence_index = 0
         if self.is_dmts_task():
@@ -5665,7 +5719,11 @@ class BehaviorAcquisitionApp(tk.Tk):
         if self.trial_stimulus_sequence:
             self.sequence_index_var.set(str(self.trial_stimulus_index + 1))
             stimulus = self.trial_stimulus_sequence[self.trial_stimulus_index]
-            sound_id = self._classic_probe_bag[-1] if stimulus["trial_type"] == "Test/Probe noGo" else stimulus["sound_id"]
+            sound_id = stimulus["sound_id"]
+            if stimulus["trial_type"] == "Test/Probe noGo":
+                sound_id = self._classic_probe_bag[-1]
+            elif "regular_sound_bag" in stimulus:
+                sound_id = self._classic_regular_sound_bags[stimulus["regular_sound_bag"]][2][-1]
             self.sequence_next_var.set(
                 f"L{stimulus['light_code']} S{sound_id} {stimulus['trial_type']}"
             )
@@ -5696,6 +5754,16 @@ class BehaviorAcquisitionApp(tk.Tk):
                 bag = self._classic_probe_bag
                 stimulus = dict(stimulus, sound_id=bag[-1])
                 self._classic_probe_bag = bag[:-1] or self.shuffled_classic_probe_bag()
+            elif "regular_sound_bag" in stimulus:
+                label = stimulus["regular_sound_bag"]
+                key, bag_rng, bag = self._classic_regular_sound_bags[label]
+                stimulus = dict(stimulus, sound_id=bag[-1])
+                remaining = bag[:-1]
+                if not remaining:
+                    shuffled = list(key[1])
+                    bag_rng.shuffle(shuffled)
+                    remaining = tuple(shuffled)
+                self._classic_regular_sound_bags[label] = (key, bag_rng, remaining)
             self.current_trial_stimulus = stimulus
             self.trial_stimulus_index += 1
             self.light_sequence_index = self.trial_stimulus_index
@@ -6148,6 +6216,8 @@ class BehaviorAcquisitionApp(tk.Tk):
             ("Threshold", params["LeverThreshold"]),
             ("LeverHoldTime_s", params["LeverHoldTime_s"]),
             ("GoSoundId", params["GoSoundId"]),
+            ("GoSoundIds", params["GoSoundIds"]),
+            ("NoGoSoundIds", params["NoGoSoundIds"]),
             ("StartSeq", params["StartSeq"]),
             ("EndSeq", params["EndSeq"]),
             ("LeverTestSoundId", params["LeverTestSoundId"]),

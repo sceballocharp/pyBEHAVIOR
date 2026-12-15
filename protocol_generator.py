@@ -39,8 +39,8 @@ PARAMETERS = [
     Parameter("BlankWeight", "Blank weight (silent)", "0", "GoNoGo", "float"),
     Parameter("ClassicTestProbability", "Test/Probe probability within NO-GO", "0", "GoNoGo", "float"),
     Parameter("ClassicProbeSoundIds", "Probe Trials IDs", "", "GoNoGo"),
-    Parameter("GoSoundId", "Go sound ID", "1", "GoNoGo", "int"),
-    Parameter("NoGoSoundId", "No-go sound ID", "10", "GoNoGo", "int"),
+    Parameter("GoSoundId", "GO Sound IDs", "1", "GoNoGo"),
+    Parameter("NoGoSoundId", "NoGo Sound IDs", "10", "GoNoGo"),
     Parameter("SoundLevel", "Sound level", "1", "GoNoGo", "float"),
     Parameter("RandomSeed", "Random seed", "0", "GoNoGo", "int"),
     Parameter("ITI_s", "ITI", "2", "GoNoGoTiming", "float"),
@@ -486,6 +486,10 @@ class ProtocolGenerator(tk.Tk):
         if not path:
             return
         values = read_dat(path)
+        if values.get("TaskType", "").strip().lower() in {"classicgonogo", "gonogo", "go/nogo", "go nogo"}:
+            for key in ("GoSoundId", "NoGoSoundId"):
+                if key + "s" in values:
+                    values[key] = values[key + "s"]
         values.setdefault("LeverReqRelWindow", "0")
         bonus = values.get("LeverReqRelBonus", values.get("LeverRequireRelease", "0"))
         conflict = values["LeverReqRelWindow"] == "1" and bonus == "1"
@@ -830,6 +834,12 @@ class ProtocolGenerator(tk.Tk):
             return errors
         if abs((self.parse_float("GoWeight", 0) + self.parse_float("NoGoWeight", 0)) - 1.0) > 1e-6:
             errors.append("Go and no-go weights must sum to 1.")
+        sound_lists = {"classic_go_sound_id": self.variables["GoSoundId"].get(),
+                       "classic_nogo_sound_id": self.variables["NoGoSoundId"].get()}
+        for field, pool in sound_lists.items():
+            error = validate_setting(field, pool, sound_lists)
+            if error and error not in errors:
+                errors.append(error)
         blank_weight = self.parse_float("BlankWeight", float("nan"))
         if not math.isfinite(blank_weight) or blank_weight < 0:
             errors.append("Blank weight must be finite and nonnegative.")
