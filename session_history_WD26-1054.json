@@ -4311,5 +4311,21 @@
       "fa_noise_repeats": 3,
       "nonmatch_only_sounds": false
     }
+  },
+  {
+    "session_id": "ffb13327-587a-444b-89ad-5a79ea71ff33",
+    "user": "Sebastian",
+    "animal_id": "1242",
+    "project": "DMTS_full_Random",
+    "sound_ids": [
+      1,
+      16
+    ],
+    "started_at": "2026-12-18T11:17:44+01:00",
+    "stopped_at": null,
+    "status": "running",
+    "simulation": false,
+    "trials": 0,
+    "rewards": 0
   }
 ]

@@ -52,8 +52,11 @@ See the [v9 trial timing reference](docs/behavior-rules/README.md#trial-timing-b
 On a Windows acquisition computer:
 
 ```bat
+setup_python_env.bat
 run_pyBEHAVIOR_v9.bat
 ```
+
+Setup reuses a working local `.venv` and prefers 64-bit Python 3.13 when creating a new one and that version is installed. It installs `h5py` from a wheel with bundled HDF5 and checks that HDF5 and PyNWB load. If pip reports that no compatible wheel is available, check the Python version and architecture printed by setup and whether your configured package index provides the wheel. If the existing environment uses an incompatible Python, install 64-bit Python 3.13, rename `.venv` to keep a backup, and rerun setup.
 
 Or launch directly:
 
