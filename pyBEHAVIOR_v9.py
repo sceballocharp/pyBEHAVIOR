@@ -1416,6 +1416,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         ttk.Button(body, text="Save as", command=lambda: self.choose_stim_mat_output(output_var)).grid(row=1, column=2, padx=(6, 0), pady=4)
 
         ttk.Button(body, text="Build MAT", command=lambda: self.build_stim_mat_from_wavs(folder_var.get(), output_var.get(), log_text, status_var)).grid(row=2, column=1, sticky="ew", pady=(8, 4))
+        ttk.Button(body, text="Merge MAT files…", command=lambda: self.open_mat_merge(window, log_text, status_var)).grid(row=2, column=2, padx=(6, 0), pady=(8, 4))
         ttk.Label(body, textvariable=status_var).grid(row=3, column=0, columnspan=3, sticky="w", pady=(4, 4))
 
         log_text = tk.Text(body, height=10, wrap=tk.WORD)
@@ -1429,6 +1430,74 @@ class BehaviorAcquisitionApp(tk.Tk):
             window.destroy()
 
         window.protocol("WM_DELETE_WINDOW", on_close)
+
+    def open_mat_merge(self, parent, log_text, status_var):
+        dialog = tk.Toplevel(parent)
+        dialog.title("Merge MAT files")
+        dialog.transient(parent)
+        ttk.Label(dialog, text="Sounds will be appended from top to bottom, starting at ID 1.").pack(pady=8)
+        files = tk.Listbox(dialog, width=90, height=9, exportselection=False)
+        files.pack(fill="both", expand=True, padx=10)
+        scroll = ttk.Scrollbar(dialog, orient="horizontal", command=files.xview)
+        scroll.pack(fill="x", padx=10)
+        files.configure(xscrollcommand=scroll.set)
+        bar = ttk.Frame(dialog)
+        bar.pack(fill="x", padx=10, pady=10)
+
+        def add():
+            paths = filedialog.askopenfilenames(parent=dialog, initialdir=APP_DIR,
+                                                filetypes=[("MAT files", "*.mat")])
+            for path in paths:
+                files.insert(tk.END, path)
+            files.xview_moveto(1)
+
+        def edit(offset):
+            if not files.curselection():
+                return
+            i = files.curselection()[0]
+            if not 0 <= i + offset < files.size():
+                return
+            path = files.get(i)
+            files.delete(i)
+            if offset:
+                files.insert(i + offset, path)
+                files.selection_set(i + offset)
+                files.see(i + offset)
+
+        def merge():
+            from stim_merge import merge_sound_files
+
+            paths = files.get(0, tk.END)
+            if len(paths) < 2:
+                messagebox.showinfo("Merge MAT files", "Add at least two files.", parent=dialog)
+                return
+            output = filedialog.asksaveasfilename(
+                parent=dialog, initialdir=os.path.dirname(paths[0]), initialfile="MergedSounds.mat",
+                defaultextension=".mat", filetypes=[("MAT files", "*.mat")])
+            if not output:
+                return
+            try:
+                ranges, skipped = merge_sound_files(paths, output)
+            except Exception as exc:
+                messagebox.showerror("Merge failed", str(exc), parent=dialog)
+                return
+            self.sound_file.set(output)
+            self.sound_loaded = False
+            for path, (first, last) in zip(paths, ranges):
+                self.stim_log(log_text, f"IDs {first}–{last}: {path}")
+            if skipped:
+                self.stim_log(log_text, "Omitted metadata without matching per-sound values: " + ", ".join(skipped))
+            message = f"Saved {ranges[-1][1]} sounds to {output}"
+            status_var.set(message)
+            self.stim_log(log_text, message)
+            self.log(message)
+            dialog.destroy()
+
+        ttk.Button(bar, text="Add files…", command=add).pack(side="left")
+        ttk.Button(bar, text="Move up", command=lambda: edit(-1)).pack(side="left")
+        ttk.Button(bar, text="Move down", command=lambda: edit(1)).pack(side="left")
+        ttk.Button(bar, text="Remove", command=lambda: edit(0)).pack(side="left")
+        ttk.Button(bar, text="Merge and save…", command=merge).pack(side="right")
 
     def choose_stim_wav_folder(self, folder_var, output_var, log_text, status_var):
         folder = filedialog.askdirectory(initialdir=APP_DIR)
@@ -3237,13 +3306,17 @@ class BehaviorAcquisitionApp(tk.Tk):
         trial_type = f"tAC-{side}"
         self.create_trial(sound_id, trial_start_s, threshold, iti, trial_type_id=trial_type_id, trial_type=trial_type)
         self.start_active_tac_trial(trial_start_s, iti)
+        row = self.get_active_trial_row()
         if self.play_sound_on_crossing.get() and int(sound_id) > 0:
-            self.play_loaded_sound(sound_id=sound_id, from_worker=True, start_s=trial_start_s, stim_trigger=True)
+            self.play_loaded_sound(sound_id=sound_id, from_worker=True, start_s=trial_start_s,
+                                   stim_trigger=True, pavlov_row=row)
+        self.maybe_send_pavlov_reward(row, start_s=self.active_trial_start_s)
         self.last_trigger_time = trial_start_s
         self.plot_queue.put(("log", f"{start_reason}. Trial {self.trial_index} is {trial_type}, sound id {sound_id}."))
         return True
 
     def start_active_tac_trial(self, trigger_time_s, iti_s):
+        self.active_pavlov_checked = False
         response_window_s = max(0.0, self.parse_float(self.response_window_s, 2))
         self.active_trial_index = self.trial_index
         self.active_trial_start_s = trigger_time_s
@@ -3445,8 +3518,12 @@ class BehaviorAcquisitionApp(tk.Tk):
         light_stimulus = self.braincodec_sequence_loaded and stimulus["light_code"] > 0
         if self.braincodec_sequence_loaded:
             self.send_light_trigger_pulse(from_worker=True, stim_trigger=light_stimulus)
+        pavlov_row = self.get_active_trial_row() if stimulus["trial_type"] == "GO" else None
         if self.play_sound_on_crossing.get() and sound_id > 0:
-            self.play_loaded_sound(sound_id=sound_id, from_worker=True, start_s=trial_start_s, stim_trigger=True)
+            self.play_loaded_sound(sound_id=sound_id, from_worker=True, start_s=trial_start_s,
+                                   stim_trigger=True, pavlov_row=pavlov_row)
+        if pavlov_row is not None:
+            self.maybe_send_pavlov_reward(pavlov_row, start_s=self.active_trial_start_s)
         self.last_trigger_time = trial_start_s
         trial_type_id, trial_type = stimulus["trial_type_id"], stimulus["trial_type"]
         light_code = stimulus["light_code"]
@@ -3458,6 +3535,7 @@ class BehaviorAcquisitionApp(tk.Tk):
         return True
 
     def start_active_trial(self, trigger_time_s, iti_s, *, start_state=True):
+        self.active_pavlov_checked = False
         response_window_s = max(0.0, self.parse_float(self.response_window_s, 2))
         self.active_fork_response_start_s = None
         self.active_trial_index = self.trial_index
@@ -3482,6 +3560,7 @@ class BehaviorAcquisitionApp(tk.Tk):
             self.start_trial_state_interval(trigger_time_s)
 
     def start_active_dmts_trial(self, trigger_time_s, iti_s, sample_sound_id=None, test_sound_id=None):
+        self.active_pavlov_checked = False
         self.active_dmts_reminder = bool(getattr(self, "dmts_reminder_remaining", 0))
         row = self.get_active_trial_row()
         if row is not None:
@@ -4132,6 +4211,10 @@ class BehaviorAcquisitionApp(tk.Tk):
             self.active_dmts_response_started = True
             if is_high and not self.is_lick_trigger():
                 self.active_high_start_s = response_start_s
+            if is_match_trial and not self.is_active_dmts_blank():
+                row = self.get_active_trial_row()
+                if row is not None:
+                    self.maybe_send_pavlov_reward(row, start_s=sample_time_s)
 
         if self.is_lick_trigger():
             self.record_dmts_lick_choices(lick_crossings)
@@ -4232,8 +4315,6 @@ class BehaviorAcquisitionApp(tk.Tk):
         if (hit or (cr and self.is_lick_trigger())) and not self.active_reward_decided:
             measure = float(row.get("lick_count") or self.active_crossing_total_s)
             self.maybe_send_go_reward(row, measure, start_s=reward_start_s)
-        if same_sound and not self.is_active_dmts_blank():
-            self.maybe_send_pavlov_reward(row, start_s=reward_start_s)
         self.set_trial_end_time(row, self.active_trial_end_s if self.active_trial_end_s is not None else reward_start_s)
         self.write_trial_log()
         self.store_trial_crossing_duration(row)
@@ -4747,8 +4828,6 @@ class BehaviorAcquisitionApp(tk.Tk):
             row["ResultType"] = "HIT" if row["HIT"] else "MISS"
             if row["HIT"]:
                 self.maybe_send_go_reward(row, total_s, start_s=trial_end_s)
-            if is_go:
-                self.maybe_send_pavlov_reward(row, start_s=trial_end_s)
         elif is_nogo:
             row["HIT"] = 0
             row["MISS"] = 0
@@ -4784,8 +4863,6 @@ class BehaviorAcquisitionApp(tk.Tk):
             row["ResultType"] = "HIT" if row["HIT"] else "MISS"
             if row["HIT"]:
                 self.maybe_send_go_reward(row, float(lick_count), start_s=trial_end_s)
-            if is_go:
-                self.maybe_send_pavlov_reward(row, start_s=trial_end_s)
         elif is_nogo:
             row["HIT"] = 0
             row["MISS"] = 0
@@ -4980,6 +5057,9 @@ class BehaviorAcquisitionApp(tk.Tk):
         return min(1.0, max(0.0, self.parse_float(self.pavlov, 0.0)))
 
     def maybe_send_pavlov_reward(self, row, start_s=None):
+        if getattr(self, "active_pavlov_checked", False):
+            return
+        self.active_pavlov_checked = True
         if self.active_reward_sent or self.active_pending_reward_due_s is not None:
             return
         pavlov_probability = 1.0 if getattr(self, "active_dmts_reminder", False) and "DMTS-match" in str(row.get("TrialType", "")) else self.get_pavlov_probability()
@@ -4989,8 +5069,11 @@ class BehaviorAcquisitionApp(tk.Tk):
             return
         draw = random.random()
         if draw <= pavlov_probability and self.trigger_output_on_crossing.get():
-            self.send_output_pulse(from_worker=True, start_s=start_s)
+            side = "right" if str(row.get("TrialType", "")).endswith("tAC-right") else "left"
+            self.send_output_pulse(from_worker=True, start_s=start_s,
+                                   reward_side=side)
             self.active_reward_sent = True
+            self.active_reward_decided = True
             self.plot_queue.put((
                 "log",
                 f"Trial {row['trial']} {row['TrialType']} Pavlov reward sent, p={pavlov_probability:.3f}, draw={draw:.3f}.",
@@ -5425,7 +5508,8 @@ class BehaviorAcquisitionApp(tk.Tk):
         return self.parse_float(self.sound_level, 1.0)
 
     def play_loaded_sound(self, use_sequence=False, from_worker=False, sound_id=None, start_s=None,
-                          level_multiplier=1.0, repeats=1, stim_trigger=False, onset_field="sound_onset_s"):
+                          level_multiplier=1.0, repeats=1, stim_trigger=False, onset_field="sound_onset_s",
+                          pavlov_row=None):
         """Log playback at backend start; retain start_s for callers with scheduled times."""
         if from_worker:
             self._last_sound_onset_s = None
@@ -5459,6 +5543,8 @@ class BehaviorAcquisitionApp(tk.Tk):
         def capture_onset():
             nonlocal onset_perf
             onset_perf = perf_counter()
+            if pavlov_row is not None and self.acq_start_perf is not None:
+                self.maybe_send_pavlov_reward(pavlov_row, start_s=onset_perf - self.acq_start_perf)
 
         try:
             if nidaqmx is not None:

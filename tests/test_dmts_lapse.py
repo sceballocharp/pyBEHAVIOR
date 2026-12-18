@@ -83,15 +83,17 @@ class DMTSLapseTests(unittest.TestCase):
     def test_reminder_overrides_zero_pavlov_without_duplicate_reward(self):
         app, row = pavlov_harness(probability=0)
         app.active_dmts_reminder = True
+        app.update_active_dmts_trial(1.4, False, False, False)
         app.finish_active_dmts_reward_period(2.5)
         app.finish_active_dmts_reward_period(2.6)
-        app.send_output_pulse.assert_called_once_with(from_worker=True, start_s=2.5)
+        app.send_output_pulse.assert_called_once_with(from_worker=True, start_s=1.4, reward_side="left")
         self.assertEqual(row["ResultType"], "MISS")
 
     def test_reminder_respects_disabled_output(self):
         app, _ = pavlov_harness(probability=0)
         app.active_dmts_reminder = True
         app.trigger_output_on_crossing.set(False)
+        app.update_active_dmts_trial(1.4, False, False, False)
         app.finish_active_dmts_reward_period(2.5)
         app.send_output_pulse.assert_not_called()
 

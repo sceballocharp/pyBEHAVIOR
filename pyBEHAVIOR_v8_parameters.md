@@ -89,7 +89,7 @@ TaskType=ClassicGoNoGo
 | --- | --- | --- | --- |
 | `Rewardduration_ms` | Reward duration ms | All response modes | Water valve/trigger pulse duration in ms. |
 | `RewardGo` | RewardGo Prob | GO HITs | Saved reward probability key for GO HITs, from `0` to `1`. `RewardGoProb` is accepted as an import alias. |
-| `Pavlov` | Pavlov | GO and DMTS match trials | Probability of reward independent of the animal response, if no reward was already sent or scheduled. `0` disables Pavlov reward; `1` guarantees it with Trigger reward enabled. DMTS delivers this reward on the left at the reward period, only for match trials; non-match and blank trials receive no Pavlov reward. Behavioral scoring and normal response-based rewards remain unchanged. |
+| `Pavlov` | Pavlov | GO, DMTS Match, and tAC choice trials | Probability of water at response-window opening when Trigger reward is enabled. Classic GO and DMTS Match use the left valve. tAC uses the correct-side valve. A later HIT still scores as HIT and earns no second reward. |
 | `PunishNoGoFA` | Timeout false alarms | no-go FA | Timeout duration after a no-go false alarm, in seconds. |
 | `HITThreshold_percent` | HIT threshold % | `TriggerTypeDropDown=IRFork` | Percentage of `ResponseWindow_s` that the IR beam signal must remain above threshold to count as HIT/FA. |
 | `Minlickcount` | Min lick count | `TriggerTypeDropDown=Lick` | Number of upward crossings over `Lickthreshold` required to count as HIT/FA. |
@@ -198,7 +198,7 @@ With **NoLick period** off (the default), DMTS in Lick mode starts trials automa
 | `SoundDuration_s` | Sound duration s | Duration of each sound stimulus. |
 | `Delay_s` | Delay s | Delay between the end of sample sound and start of test sound. |
 | `ResponseWindow_s` | Response window s | DMTS scoring duration. In audio trials, it starts at logged test onset plus `SoundDuration_s`, with scheduled test time as the fallback. See [DMTS timing](docs/behavior-rules/README.md#dmts-timing) for the light timeline and reward period. |
-| `RewardDelay_s` | Reward delay s | Delay from response-window end to the start of the reward period, when lick-mode NonMatch CR, IRFork HIT, and eligible Pavlov rewards are attempted. Lick-mode Match HIT reward attempts occur immediately at criterion while the response window continues. |
+| `RewardDelay_s` | Reward delay s | Delay from response-window end to the start of the reward period, when rewards are attempted for lick-mode NonMatch CR and IRFork HIT. Lick-mode Match HIT reward attempts occur immediately at criterion while the response window continues. |
 | `DMTSForkGrace_s` | Fork grace s | IRFork-only grace/debounce duration. The fork signal must remain below threshold for this long before the trial stops as a MISS. |
 
 ### Outcome
@@ -317,7 +317,7 @@ These controls appear in Trial Structure for DMTS, and are saved/imported with p
 
 DMTS in Lick mode automatically detects `DMTSMissesBeforeReminder` consecutive misses among match trials (default 5). Non-match and blank trials do not change this streak; a match HIT resets it. The next `DMTSReminderTrials` trials (default 3) are forced to match, without consuming entries from the normal sequence. Each receives a left Pavlov reward with probability 1 when reward output is enabled, regardless of the normal `Pavlov` value. An existing correct-response reward is not duplicated. Normal sound selection, response windows, reward timing, and ITIs still apply.
 
-Engagement means at least one left or right lick during any reminder response window, before its scheduled Pavlov reward. All configured reminder trials complete. If engagement occurred, normal sequencing resumes and the miss streak resets. Otherwise, acquisition stops after the final reminder trial finishes and uses the normal stop/save routine. Reminder trials may extend beyond `MaxTrials` so the reminder block can complete; the limit applies again afterward. This rule resets on each new session and does not apply to IRFork DMTS.
+Engagement means at least one left or right lick during any reminder response window. All configured reminder trials complete. If engagement occurred, normal sequencing resumes and the miss streak resets. Otherwise, acquisition stops after the final reminder trial finishes and uses the normal stop/save routine. Reminder trials may extend beyond `MaxTrials` so the reminder block can complete; the limit applies again afterward. This rule resets on each new session and does not apply to IRFork DMTS.
 
 `TrialLog.csv` marks these trials with `dmts_reminder=1` (ordinary trials use 0). Outcomes retain their normal HIT/MISS/FA scoring. Recovery and automatic-stop decisions are also written to the session log.
 

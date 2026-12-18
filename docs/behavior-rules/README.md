@@ -155,6 +155,7 @@ Current contract:
 - In classic Go/No-Go, `RewardDelay_s` sends that GO HIT reward at `HIT_time + RewardDelay_s`.
 - `Pavlov` applies to GO trials regardless of HIT/MISS.
 - `Pavlov=1` rewards every GO trial.
+- Pavlov water is delivered at the opening of the response window. A later HIT still scores as HIT and earns no extra pulse.
 - HIT/MISS scoring remains behavioral even when Pavlov reward is delivered.
 - No-go trials are not Pavlov rewarded.
 
@@ -303,7 +304,7 @@ In IRFork mode, a HIT triggers a response-contingent reward attempt when the rew
 
 In **Lick mode**, a Match HIT triggers a left reward attempt (`port2/line6`) as soon as the left lick count reaches `Minlickcount` first. The response window stays open for its full duration, and the trial follows its normal end timing. A NonMatch CR triggers a right reward attempt (`port2/line7`) at response-window end plus `RewardDelay_s`, without requiring any right licks. Both rewards use the configured reward probability and require reward output to be enabled. A right-first Match MISS and a NonMatch FA both run to their normal end and add `PunishNoGoFA` to the ITI. A Match MISS with no qualifying choice uses the regular ITI. When **Punishment WN (MISS / FA)** is enabled, DMTS plays the same white noise for MISS and FA at the outcome decision, including an early IRFork MISS. Later licks cannot override the first qualifying side on a match trial, but right licks never prevent a subsequent left FA on a non-match trial.
 
-In either mode, an eligible match can receive a left Pavlov reward at the start of the reward period if no response-contingent reward has been delivered or scheduled.
+In either mode, an eligible match can receive left Pavlov water when the post-test response window opens. This includes reminder and SmartTask Pavlov trials. A later HIT still scores as HIT and earns no extra pulse.
 
 Both raw lick traces are plotted and recorded as `LeftLick.bin` and `RightLick.bin` when binary recording is enabled, and exported to NWB through the existing optional-trace export. Both configured channels must be distinct and included in `Channels`. Trial logs preserve `left_lick_count` and `right_lick_count`. For match trials, `choice_side` stores the first qualifying side, `correct_side` is left, and `lick_count` holds the chosen side's count (zero without a choice). For non-match trials, `choice_side` is left only for a left-criterion FA, `correct_side` is empty because no side response is required, and `lick_count` holds the left count. Existing single-threshold protocols import their `Lickthreshold` as the default for both side thresholds unless side-specific values are supplied.
 
@@ -347,6 +348,8 @@ TACRightThreshold
 ```
 
 The first side to reach `TACMinlickcount` during `ResponseWindow_s` becomes the choice.
+
+When Pavlov is enabled, water can be delivered to the correct side at response-window opening. Choice scoring still runs for the full window, and a HIT after Pavlov water earns no extra pulse.
 
 | Correct side | Chosen side | Outcome |
 | --- | --- | --- |
