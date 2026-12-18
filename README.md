@@ -56,7 +56,7 @@ setup_python_env.bat
 run_pyBEHAVIOR_v9.bat
 ```
 
-Setup reuses a working local `.venv` and prefers 64-bit Python 3.13 when creating a new one and that version is installed. It installs `h5py` from a wheel with bundled HDF5 and checks that HDF5 and PyNWB load. If pip reports that no compatible wheel is available, check the Python version and architecture printed by setup and whether your configured package index provides the wheel. If the existing environment uses an incompatible Python, install 64-bit Python 3.13, rename `.venv` to keep a backup, and rerun setup.
+Setup uses standard x64 CPython 3.14 or 3.13. It reuses a compatible `.venv` and prefers 3.14 when creating one. If the existing environment is incompatible, setup finds a compatible installed Python, renames the old environment to `.venv-backup-N`, and creates a new `.venv`. Place downloaded packages in the optional `wheels` folder next to the script. Setup checks that HDF5 and PyNWB load after installation.
 
 Or launch directly:
 
